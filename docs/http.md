@@ -1,0 +1,41 @@
+# HTTP conventions
+
+Use ASP.NET Core Minimal APIs under `/api/v1` with REST resources, JSON, System.Text.Json and camelCase fields. Publish OpenAPI descriptions, render them with Scalar and generate TypeScript clients for Expo and Next.js. Coordinate changes with the [shared contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts). Preserve installed mobile versions, check schema compatibility in CI and introduce a new major API version for breaking changes.
+
+Use explicit request and response models, FluentValidation for request rules and explicit mapping. Allow only documented filters and sort fields. Use bounded cursor pagination for large or changing lists with a deterministic tie-breaker. Pass CancellationToken through asynchronous work. A disconnected client may still have a committed operation.
+
+Apply the [shared identity and access rules](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/authentication-and-security.md). Validate access tokens and check current permissions for each action and record, including trainer assignments and membership eligibility. Enforce fresh authentication where required. Apply rate limits and include a trace identifier in failures.
+
+## Retries
+
+Use an `Idempotency-Key` for repeat-sensitive commands such as creating a booking or starting a payment. Scope it to the caller and operation. Compare the request content, protect concurrent attempts and persist the outcome with the business change. Recheck access before replaying a result. Return a conflict if the key is reused with different content. Specify retention and in-progress responses in the versioned contract before implementation.
+
+Use stable entry IDs for queued workouts and recheck ownership on reconnect. A retry must never count the same workout twice. Bookings, check-ins and payments require server confirmation. Verify the result following a timeout before starting a new operation.
+
+## Failure contract
+
+Return RFC 9457 Problem Details as `application/problem+json`. Map expected domain failures to stable codes. Log unexpected exceptions privately with the trace ID and return a safe message. Clients use the code for accessible, localised copy.
+
+| Status | Use |
+| --- | --- |
+| 400 | Malformed request or invalid field format |
+| 401 | Missing or invalid authentication |
+| 403 | Authenticated caller lacks permission |
+| 404 | Record missing or deliberately concealed |
+| 409 | Conflict with current state, capacity or a reused request key |
+| 422 | Well-formed request violates a business validation rule |
+| 429 | Request rate exceeded |
+| 500 | Unexpected server failure |
+
+Example response for the customer who misses the last place in a class, pending the final OpenAPI schema.
+
+```json
+{
+  "type": "https://api.gymonefitness.co.uk/errors/session-full",
+  "title": "Session is full",
+  "status": 409,
+  "code": "BOOKING_SESSION_FULL",
+  "detail": "There are no remaining places for this session.",
+  "traceId": "example-trace-id"
+}
+```

@@ -9,6 +9,17 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 - Confirm bookings against capacity and prevent duplicate bookings when requests are retried.
 - Accept workouts recorded offline without counting the same session twice.
 
-This repository is at the planning stage. The database and hosting provider are still open, and there is no runnable API yet.
+**Planning status** — The design targets one Gym One Fitness gym. PostgreSQL, EF Core and Npgsql are agreed for business data. Hosting remains open. There is no runnable API, build pipeline or test suite yet.
+
+## API engineering guide
+
+| Start here | What it covers |
+| --- | --- |
+| [Solution architecture](docs/architecture.md) | Project boundaries, domain modelling, vertical slices and direct handlers |
+| [Persistence and background work](docs/persistence.md) | Module schemas, atomic bookings, provider events, jobs and caching |
+| [HTTP conventions](docs/http.md) | Versioning, request handling, error contracts and mobile retries |
+| [Development and delivery](docs/development.md) | C# conventions, automated checks, test scenarios and releases |
+
+The [decision register](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) records the rationale. Endpoint examples are illustrative until the shared contracts are published.
 
 [Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
