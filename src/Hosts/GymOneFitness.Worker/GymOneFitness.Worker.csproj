@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../BuildingBlocks/GymOneFitness.Infrastructure/GymOneFitness.Infrastructure.csproj" />
+    <ProjectReference Include="../../Modules/GymOneFitness.Facilities/GymOneFitness.Facilities.csproj" />
+  </ItemGroup>
+</Project>

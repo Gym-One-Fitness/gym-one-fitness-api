@@ -1,6 +1,16 @@
 # Development and delivery standards
 
-These are agreed standards for implementation. The repository currently contains planning documents only.
+Use the [clean build commands](../README.md#clean-build-and-checks) with the pinned SDK. The foundation checks run locally. The broader test plan and delivery pipeline below describe work to add as features arrive.
+
+## Foundation checks
+
+- [Unit tests](../tests/Unit/GymOneFitness.UnitTests/GymDateTests.cs) exercise the Facilities query through its public contract with a fixed clock. Check winter and summer dates and invalid time zone settings.
+- [Functional tests](../tests/Functional/GymOneFitness.FunctionalTests/HealthTests.cs) run each host with WebApplicationFactory. They check store isolation, safe probe responses during an outage and startup configuration validation.
+- [Architecture tests](../tests/Architecture/GymOneFitness.ArchitectureTests/ModuleTests.cs) discover projects under `src/Modules/*/*.csproj`. Match the project name, assembly and root namespace. Only the registration class and types under `Contracts` may be public. Domain types can depend on their own domain and System types. Cross-module references must use contracts. Keep modules acyclic and independent of hosts.
+
+Run `dotnet test --no-build --filter FullyQualifiedName~DomainRuleDetectsAnHttpDependency` after a Debug build to reproduce the negative check. The [invalid fixture](../tests/Architecture/GymOneFitness.ArchitectureTests/ForbiddenDependency.cs) depends on ASP.NET Core’s `HttpContext`. The test passes only when the production domain rule reports that dependency as a violation.
+
+For an outage exercise, configure each host with a disposable PostgreSQL store and run the [local probes](../README.md#run-locally) before starting the database, while it is running and after stopping it. Expect liveness to stay at 200 while readiness changes from 503 to 200 and back to 503. Keep live services out of this exercise.
 
 ## C# and repository conventions
 

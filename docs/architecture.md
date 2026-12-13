@@ -18,6 +18,7 @@ src/
     GymOneFitness.IdentityServer/
     GymOneFitness.Worker/
   Modules/
+    GymOneFitness.Facilities/
     GymOneFitness.Memberships/
     GymOneFitness.Bookings/
     GymOneFitness.AccessControl/
@@ -45,6 +46,10 @@ deploy/
 The API host registers modules, configuration, middleware and endpoints. IdentityServer handles sign-in with ASP.NET Core Identity. The independently deployable Worker runs durable jobs. Keep ClubManager import formats in the migration tool. See the [business module map](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/architecture.md#api-modules) for additional capabilities.
 
 Keep shared code small. SharedKernel holds stable common primitives, Infrastructure provides technical services and Presentation defines HTTP conventions. Business policies belong to the owning module. Hosts compose implementations. Modules never reference hosts.
+
+## Foundation module
+
+The [Facilities module](../src/Modules/GymOneFitness.Facilities/FacilitiesModule.cs) registers the gym calendar in the API and worker. The [query handler](../src/Modules/GymOneFitness.Facilities/Features/GetGymDate/GetGymDateHandler.cs) reads the current instant through `TimeProvider`. The domain converts it to a local date. Consumers inject [IGetGymDate](../src/Modules/GymOneFitness.Facilities/Contracts/IGetGymDate.cs) without supplying a site or time zone. See the [boundary checks](development.md#foundation-checks).
 
 ## Inside a module
 

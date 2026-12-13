@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/GymOneFitness.Infrastructure/GymOneFitness.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Hosts/">
+    <Project Path="src/Hosts/GymOneFitness.Api/GymOneFitness.Api.csproj" />
+    <Project Path="src/Hosts/GymOneFitness.IdentityServer/GymOneFitness.IdentityServer.csproj" />
+    <Project Path="src/Hosts/GymOneFitness.Worker/GymOneFitness.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/GymOneFitness.Facilities/GymOneFitness.Facilities.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/Architecture/">
+    <Project Path="tests/Architecture/GymOneFitness.ArchitectureTests/GymOneFitness.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Functional/">
+    <Project Path="tests/Functional/GymOneFitness.FunctionalTests/GymOneFitness.FunctionalTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Unit/">
+    <Project Path="tests/Unit/GymOneFitness.UnitTests/GymOneFitness.UnitTests.csproj" />
+  </Folder>
+</Solution>
