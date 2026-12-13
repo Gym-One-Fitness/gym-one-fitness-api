@@ -1,5 +1,7 @@
 # Persistence and background work
 
+See the [database guide](database/README.md) for the proposed schemas, constraints and recovery exercises.
+
 ## Data ownership
 
 Use PostgreSQL with Entity Framework Core and Npgsql. Each business module owns a schema, DbContext, migrations and migration history table within the shared business database. Review migrations together before deployment. Identity storage and physical hosting are separate decisions.

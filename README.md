@@ -16,6 +16,7 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 | Start here | What it covers |
 | --- | --- |
 | [Solution architecture](docs/architecture.md) | Project boundaries, domain modelling, vertical slices and direct handlers |
+| [Database guide](docs/database/README.md) | Schema catalogue, relationships, indexing, access, migration and recovery |
 | [Persistence and background work](docs/persistence.md) | Module schemas, atomic bookings, provider events, jobs and caching |
 | [HTTP conventions](docs/http.md) | Versioning, request handling, error contracts and mobile retries |
 | [Development and delivery](docs/development.md) | C# conventions, automated checks, test scenarios and releases |
