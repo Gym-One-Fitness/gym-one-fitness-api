@@ -6,7 +6,36 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 
 [API #3](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/3) provides a runnable API, IdentityServer host and worker. All three expose only operational health probes. The Facilities module resolves the gym’s local date from an injected clock and a configured IANA time zone. It has no public HTTP route.
 
-Docker Compose, EF Core migrations, Duende sign-in, account reads and durable jobs follow in separate tickets. The identity host does not issue tokens. The worker runs no business jobs. Use fictional data only.
+EF Core migrations, Duende sign-in, account reads and durable jobs follow in separate tickets. The identity host does not issue tokens. The worker runs no business jobs. Use fictional data only.
+
+### Start with Docker Compose
+
+[API #4](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/4) runs the three hosts and PostgreSQL together. Install Docker with the Compose plugin, a POSIX shell and OpenSSL. On Windows use WSL. Run from the repository root with the Docker engine running. The images build the .NET projects, so this route needs no local SDK or database.
+
+```sh
+./deploy/local/init-secrets.sh
+docker compose up --build --wait
+docker compose ps
+```
+
+PostgreSQL initialises the [local databases and roles](deploy/local/init.sql) on an empty volume. The hosts wait until the database accepts TCP connections. Compose waits for each host’s readiness probe. Only the three HTTP ports are published, all on loopback. The database stays inside the Compose network. The stack has no live integrations.
+
+| Service | Readiness URL | Local store and runtime role |
+| --- | --- | --- |
+| `api` | http://127.0.0.1:5100/health/ready | `gym_one_fitness` · `gym_api` |
+| `identity` | http://127.0.0.1:5101/health/ready | `gym_one_identity` · `gym_identity` |
+| `worker` | http://127.0.0.1:5102/health/ready | `gym_one_fitness` · `gym_worker` |
+
+If a port is occupied, copy [.env.example](.env.example) to `.env` and change the port. The example time zone is fictional configuration. Keep all credentials out of both files.
+
+The [setup script](deploy/local/init-secrets.sh) generates four random credentials in the ignored, owner-only `.local/secrets` directory. Compose mounts the bootstrap password only into PostgreSQL. Each host receives only its own password file. The files are readable by the containers’ non-root users, so keep the parent directory private. Rerunning setup preserves a complete set and rejects a partial set. Keep the files with the volume. If they are lost, restore them or reset the disposable environment.
+
+### Stop, restart and reset
+
+- Run `docker compose down` to remove containers and keep the named data volume. Run `docker compose up --wait` to start again with retained data.
+- Run `docker compose down --volumes` **only to discard all local database data**. To generate new credentials after discarding the volume, remove the four generated files in `.local/secrets` and repeat the start commands. Initialisation runs only with a fresh volume.
+
+Run `./deploy/local/smoke.sh` with Docker, OpenSSL and curl for the [disposable smoke test](deploy/local/smoke.sh). It creates a separate project with temporary credentials and ports, checks both probes for every host and checks database access. It writes one fictional marker, recreates the containers and confirms the marker survived. It removes its containers, local images, volume and temporary secrets. The [Compose workflow](.github/workflows/compose.yml) runs the same check on pushes to `dev` and pull requests.
 
 ### Clean build and checks
 
@@ -23,7 +52,7 @@ The [development guide](docs/development.md#foundation-checks) describes the xUn
 
 ### Run locally
 
-After building, run each command in its own terminal. The sample time zone is a development fixture. Set `Gym__TimeZone` to the gym’s confirmed IANA identifier before deployment. The API and worker reject missing or invalid zones on startup.
+To run without Compose, stop any Compose stack using the same ports. After building, run each command in its own terminal. The sample time zone is a development fixture. Set `Gym__TimeZone` to the gym’s confirmed IANA identifier before deployment. The API and worker reject missing or invalid zones on startup.
 
 ```sh
 Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Api -- --urls http://127.0.0.1:5100

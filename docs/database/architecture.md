@@ -2,6 +2,10 @@
 
 [Database guide](README.md) · [Module design](../architecture.md)
 
+## Local development
+
+The [Compose environment](../../README.md#start-with-docker-compose) uses PostgreSQL 18 with separate business and identity databases. The API and worker each have their own login for the business database. The identity login can connect only to the identity database. These runtime roles have no schema ownership or migration privileges. The [initialisation script](../../deploy/local/init.sql) creates databases and roles only. Business tables belong in reviewed EF Core migrations. The local identity database supports connectivity checks while the identity store decision remains open.
+
 ## Proposed deployment
 
 Use a PostgreSQL server per environment with two databases. Run PostgreSQL locally in Docker Compose and in integration tests with Testcontainers. Use the same major version and required extensions across environments. Evaluate Azure Database for PostgreSQL Flexible Server in UK South under the [hosting proposal](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0009-cloud-hosting.md). Confirm supported versions, cost, capacity and recovery before selecting the host.

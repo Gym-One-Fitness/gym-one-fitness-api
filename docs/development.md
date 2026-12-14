@@ -1,6 +1,6 @@
 # Development and delivery standards
 
-Use the [clean build commands](../README.md#clean-build-and-checks) with the pinned SDK. The foundation checks run locally. The broader test plan and delivery pipeline below describe work to add as features arrive.
+Use the [clean build commands](../README.md#clean-build-and-checks) with the pinned SDK. The .NET foundation checks run locally. The [Compose smoke test](../README.md#stop-restart-and-reset) also runs in GitHub Actions. The broader test plan and delivery pipeline below describe work to add as features arrive.
 
 ## Foundation checks
 
@@ -42,4 +42,4 @@ Use Conventional Commits. As a solo developer, push verified work directly to `d
 3. Build Docker images and deploy automatically to staging. Run smoke tests and exercise affected cross-client journeys. Run load tests before changes affecting capacity.
 4. Promote tested artefacts through a controlled production release. Verify service health, background work and reconciliation. Stop or roll back on unexpected behaviour.
 
-The pipeline, branch rules, environments and operational dashboards still need to be configured. Hosting, secrets infrastructure, recovery targets and the mobile automation tool remain open.
+The full delivery pipeline, branch rules, environments and operational dashboards still need to be configured. Hosting, secrets infrastructure, recovery targets and the mobile automation tool remain open.

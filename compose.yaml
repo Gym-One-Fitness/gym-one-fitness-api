@@ -1,0 +1,69 @@
+x-host: &host
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18.6-bookworm
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secrets: [postgres, api.pgpass, identity.pgpass, worker.pgpass]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/local/init.sql:/docker-entrypoint-initdb.d/10-gym.sql:ro
+    healthcheck:
+      # The temporary initialisation server only listens on a Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  api:
+    <<: *host
+    build:
+      context: .
+      args: { HOST: Api }
+    command: ["GymOneFitness.Api.dll"]
+    ports: ["127.0.0.1:${API_PORT:-5100}:8080"]
+    secrets: [api.pgpass]
+    environment:
+      Gym__TimeZone: ${GYM_TIME_ZONE:-Europe/London}
+      ConnectionStrings__Business: Host=postgres;Database=gym_one_fitness;Username=gym_api;Passfile=/run/secrets/api.pgpass
+
+  identity:
+    <<: *host
+    build:
+      context: .
+      args: { HOST: IdentityServer }
+    command: ["GymOneFitness.IdentityServer.dll"]
+    ports: ["127.0.0.1:${IDENTITY_PORT:-5101}:8080"]
+    secrets: [identity.pgpass]
+    environment:
+      ConnectionStrings__Identity: Host=postgres;Database=gym_one_identity;Username=gym_identity;Passfile=/run/secrets/identity.pgpass
+
+  worker:
+    <<: *host
+    build:
+      context: .
+      args: { HOST: Worker }
+    command: ["GymOneFitness.Worker.dll"]
+    ports: ["127.0.0.1:${WORKER_PORT:-5102}:8080"]
+    secrets: [worker.pgpass]
+    environment:
+      Gym__TimeZone: ${GYM_TIME_ZONE:-Europe/London}
+      ConnectionStrings__Worker: Host=postgres;Database=gym_one_fitness;Username=gym_worker;Passfile=/run/secrets/worker.pgpass
+
+volumes:
+  pgdata:
+
+secrets:
+  postgres:
+    file: ${GYM_SECRETS_DIR:-./.local/secrets}/postgres
+  api.pgpass:
+    file: ${GYM_SECRETS_DIR:-./.local/secrets}/api.pgpass
+  identity.pgpass:
+    file: ${GYM_SECRETS_DIR:-./.local/secrets}/identity.pgpass
+  worker.pgpass:
+    file: ${GYM_SECRETS_DIR:-./.local/secrets}/worker.pgpass
