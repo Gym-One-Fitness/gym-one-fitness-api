@@ -42,8 +42,6 @@
     {"action": "shell", "resource": "*opencode.json*", "effect": "deny"},
     {"action": "shell", "resource": "*.git/config*", "effect": "deny"},
     {"action": "shell", "resource": "*workflows/*", "effect": "deny"},
-    {"action": "shell", "resource": "git push origin dev", "effect": "allow"},
-    {"action": "shell", "resource": "git push origin HEAD:refs/heads/dev", "effect": "allow"},
     {"action": "edit", "resource": "*AGENTS.md", "effect": "deny"},
     {"action": "edit", "resource": "*opencode.json*", "effect": "deny"},
     {"action": "edit", "resource": ".opencode/*", "effect": "deny"},
@@ -141,6 +139,14 @@
     {"action": "edit", "resource": "*.kube/config", "effect": "deny"},
     {"action": "edit", "resource": "*.gpg", "effect": "deny"},
     {"action": "edit", "resource": "*.asc", "effect": "deny"},
-    {"action": "edit", "resource": "*.envrc", "effect": "deny"}
+    {"action": "edit", "resource": "*.envrc", "effect": "deny"},
+    {"action": "shell", "resource": "git push -u origin HEAD", "effect": "ask"},
+    {"action": "shell", "resource": "git push origin HEAD", "effect": "ask"},
+    {"action": "shell", "resource": "gh pr merge*", "effect": "deny"},
+    {"action": "shell", "resource": "gh repo edit*", "effect": "deny"},
+    {"action": "shell", "resource": "git config *hooksPath*", "effect": "deny"},
+    {"action": "shell", "resource": "*.githooks/*", "effect": "deny"},
+    {"action": "edit", "resource": ".githooks/*", "effect": "deny"},
+    {"action": "edit", "resource": "*/.githooks/*", "effect": "deny"}
   ]
 }

@@ -34,6 +34,12 @@ Replace examples with the complete ticket criteria. Preserve existing labels and
 
 Use passed, failed, blocked or unverified. Add a row per check. Record exact commands, platform, environment, baseline failures and sanitised evidence. Distinguish simulated, integration and device results.
 
+## Engineering progress
+
+- Assigned agent, risk, owner, starting revision and issue branch
+- Update this issue on start, significant progress, blockers, checks, PR, rework, integration and release validation.
+- Link the exact reviewed revision, independent review, integration commit and release evidence. Keep the issue open until validated.
+
 ## Handoff
 
 - Delivered commit per repository and changed files

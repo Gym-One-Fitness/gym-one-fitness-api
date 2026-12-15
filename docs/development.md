@@ -35,7 +35,7 @@ For an outage exercise, configure each host with a disposable PostgreSQL store a
 
 ## Changes and releases
 
-Use Conventional Commits. As a solo developer, push verified work directly to `dev`. Feature branches and pull requests are optional for development. Promote approved changes to `test` for validation, then to `main` for production. Keep release checks on the promotion path. Plan GitHub Actions to run the following stages.
+Use Conventional Commits on one issue branch per ticket. Follow the [engineering handoff](../.github/ENGINEERING.md). Squash approved feature PRs into dev. Promote pinned releases to test after independent review. Production promotion to main requires explicit owner approval. Run the following checks.
 
 1. Check formatting, restore, build and run relevant test suites. Scan for exposed secrets and vulnerable dependencies. Check OpenAPI compatibility.
 2. Validate migrations against a clean database and a representative prior schema. Review destructive changes and test recovery. Keep older clients and the prior application release compatible during rollout.
