@@ -8,6 +8,8 @@ title: "[Ticket] v0.1 — "
 
 ## Scope
 
+- Private AI audit ID and related handoff IDs where applicable. Keep prompt text in private docs.
+
 - Parent epic or story, milestone and affected repositories
 - Starting branch and base commit for each repository
 - Requirement IDs, approved decisions, contract revision and wireframe references
