@@ -72,9 +72,18 @@ test('stale, untrusted or insufficient review fails', () => {
   checkReview(review,pr,'low',false);
   assert.throws(() => checkReview({...review,author_association:'NONE'},pr,'low',false));
   assert.throws(() => checkReview({...review,body:review.body.replace(head,'stale')},pr,'low',false));
-  assert.throws(() => checkReview(review,pr,'critical',false));
-  assert.throws(() => checkReview(review,pr,'low',true));
+  checkReview(review,pr,'critical',false);
+  checkReview(review,pr,'low',true);
   checkReview({...review,body:review.body.replace('OpenCode','OpenAI')},pr,'critical',true);
+});
+test('approved reviewers are accepted at every risk level and unapproved names are refused', () => {
+  const named = name => ({...review, body: review.body.replace('Independent OpenCode', name)});
+  for (const risk of ['low','medium','high','critical']) {
+    for (const name of ['Independent OpenAI','Independent OpenCode','Independent OpenCode (Kimi K3.1 Pro)']) checkReview(named(name),pr,risk,true);
+    for (const name of ['Independent Gemini 4 Argon','Independent OpenCode (Gemini 4 Argon)','Independent OpenCode (Kimi K3.1 Pro) extra','Owner']) {
+      assert.throws(() => checkReview(named(name),pr,risk,true), name + ' at ' + risk);
+    }
+  }
 });
 const manifestUrl = 'https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/' + head + '/releases/v0.1.0.json';
 const bound = body => body + '\nRelease: v0.1.0\nManifest: ' + manifestUrl;

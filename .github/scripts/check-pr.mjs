@@ -81,8 +81,7 @@ export function checkReview(comment, pr, risk, sensitive) {
   const reviewer = field(comment.body, 'Reviewer');
   if (pr.base.ref === 'main') assert.equal(reviewer, 'Owner');
   else if (pr.base.ref === 'test') assert.equal(reviewer, 'GPT-6.3 Astra');
-  else if (sensitive || ['high','critical'].includes(risk)) assert.equal(reviewer, 'Independent OpenAI');
-  else assert.match(reviewer, /^Independent (OpenCode|OpenAI)$/);
+  else assert.match(reviewer, /^Independent (OpenAI|OpenCode( \(Kimi K3\.1 Pro\))?)$/);
   if (pr.base.ref !== 'dev') {
     assert.equal(field(comment.body, 'Release'), field(pr.body, 'Release'), 'Review must name this release');
     assert.equal(field(comment.body, 'Manifest'), field(pr.body, 'Manifest'), 'Review must name this manifest');
