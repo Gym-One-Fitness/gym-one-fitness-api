@@ -38,10 +38,34 @@ export function metadata(pr, repo) {
 export function checkIssue(issue, audit, evidence) {
   assert.equal(issue.state, 'open', 'Issue must remain open through validation');
   assert.ok(!issue.pull_request && issue.milestone, 'Expected a milestone issue');
-  assert.ok((issue.body || '').includes(audit), 'Record the audit ID on the issue');
-  const criteria = [...issue.body.matchAll(/^\s*[-*] \[[ xX]\] (AC\d+)\b/gm)];
-  const reported = new Set((evidence || '').match(/\bAC\d+\b/g));
-  for (const [, id] of criteria) assert.ok(reported.has(id), 'Missing evidence for ' + id);
+  assert.ok((issue.body || '').match(/\bAI-\d{4}-\d{4}\b/g)?.includes(audit), 'Record the audit ID on the issue');
+  const criteria = [...issue.body.matchAll(/^\s*[-*] \[[ xX]\] (AC\d+)\b/gm)].map(([, id]) => id);
+  assert.ok(criteria.length > 0, 'Issue must list acceptance criteria');
+  const results = evidenceResults(evidence);
+  for (const id of criteria) assert.ok(results.has(id), 'Missing evidence for ' + id);
+}
+
+function evidenceResults(evidence) {
+  const results = new Map();
+  for (const line of (evidence || '').split(/\r?\n/).map(text => text.trim()).filter(Boolean)) {
+    const ids = line.match(/\bAC\d+\b/g);
+    if (!ids) continue;
+    const id = ids[0];
+    assert.ok(new Set(ids).size === 1, 'Map each result to one criterion: ' + line);
+    assert.ok(new RegExp('^(?:[-*|]\\s*)?' + id + '\\b').test(line), 'Start each result with its criterion: ' + line);
+    assert.match(line, /\b(passed|failed|blocked|unverified)\b/i, 'Record passed, failed, blocked or unverified for ' + id);
+    assert.ok(line.split(/\s+/).length >= 4, 'Give substantive evidence for ' + id);
+    assert.ok(!results.has(id), 'Duplicate evidence for ' + id);
+    results.set(id, line);
+  }
+  return results;
+}
+
+export function checkCommit(message, audit) {
+  const trailers = (message || '').trimEnd().split(/\n\s*\n/).pop().split('\n');
+  const values = key => trailers.filter(line => line.startsWith(key + ': ')).map(line => line.slice(key.length + 2).trim());
+  assert.deepEqual(values('AI-Audit'), [audit], 'Commit needs one AI-Audit trailer matching the branch');
+  assert.ok(values('AI-Agent').length === 1 && values('AI-Agent')[0], 'Commit needs an AI-Agent trailer');
 }
 
 export function checkReview(comment, pr, risk, sensitive) {
@@ -70,7 +94,7 @@ async function run() {
   checkIssue(await get('issues/' + issue), audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0]);
   if (pr.base.ref === 'dev') {
     const commit = await get('commits/' + pr.head.sha);
-    assert.equal(field(commit.commit.message, 'AI-Audit'), audit);
+    checkCommit(commit.commit.message, audit);
   }
   if (pr.draft) {
     console.log('Draft metadata checked. Independent review is outstanding.');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { metadata, checkIssue, checkReview } from './check-pr.mjs';
+import { metadata, checkIssue, checkReview, checkCommit } from './check-pr.mjs';
 
 const repo = 'Gym-One-Fitness/example';
 const audit = 'AI-2026-0037';
@@ -23,14 +23,32 @@ test('branch, destination and issue must agree', () => {
   assert.throws(() => metadata({...pr, body:body + '\nAudit: ' + audit},repo));
 });
 test('require an open milestone issue with matching audit evidence', () => {
-  const issue = {state:'open', milestone:{}, body:audit};
-  checkIssue(issue, audit);
-  const numbered = {...issue, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
-  assert.throws(() => checkIssue(numbered, audit, 'AC1 passed'));
-  checkIssue(numbered, audit, 'AC1 passed and AC2 passed');
+  const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
+  const evidence = 'AC1 passed on the fixture\nAC2 blocked by a missing fixture';
+  checkIssue(issue, audit, evidence);
   for (const change of [{state:'closed'}, {pull_request:{}}, {milestone:null}, {body:''}]) {
-    assert.throws(() => checkIssue({...issue,...change},audit));
+    assert.throws(() => checkIssue({...issue,...change},audit, evidence));
   }
+});
+test('reject issues without criteria, longer audit IDs and missing or weak results', () => {
+  const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
+  assert.throws(() => checkIssue({...issue, body: audit}, audit, 'AC1 passed on the fixture'));
+  assert.throws(() => checkIssue({...issue, body: 'AI-2026-00370\n- [ ] AC1 — first'}, audit, 'AC1 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1\nAC2 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1 passed\nAC2 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1 passed on the fixture\nAC1 failed on the fixture\nAC2 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1 AC2 passed on the fixture'));
+  assert.throws(() => checkIssue(issue, audit, 'AC1 pending on the fixture\nAC2 passed on the fixture'));
+  checkIssue(issue, audit, 'AC1 blocked by a missing fixture\nAC2 unverified until review');
+});
+test('commit audit and agent trailers must be exact and in the trailer block', () => {
+  checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit);
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + ' prose\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit, audit));
+  assert.throws(() => checkCommit('AI-Audit: ' + audit + '\n\nReserve checks', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
 });
 test('stale, untrusted or insufficient review fails', () => {
   checkReview(review,pr,'low',false);
