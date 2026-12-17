@@ -41,6 +41,15 @@ test('reject issues without criteria, longer audit IDs and missing or weak resul
   assert.throws(() => checkIssue(issue, audit, 'AC1 AC2 passed on the fixture'));
   assert.throws(() => checkIssue(issue, audit, 'AC1 pending on the fixture\nAC2 passed on the fixture'));
   checkIssue(issue, audit, 'AC1 blocked by a missing fixture\nAC2 unverified until review');
+  assert.throws(() => checkIssue({...issue, body: audit + '-extra\n- [ ] AC1 — first\n- [ ] AC2 — second'}, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture'));
+});
+test('a ready PR accepts only passed evidence', () => {
+  const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
+  checkIssue(issue, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture', true);
+  for (const weak of ['AC1 failed on the fixture', 'AC1 blocked by a missing fixture', 'AC1 unverified until review']) {
+    assert.throws(() => checkIssue(issue, audit, weak + '\nAC2 passed on the fixture', true));
+    checkIssue(issue, audit, weak + '\nAC2 passed on the fixture', false);
+  }
 });
 test('commit audit and agent trailers must be exact and in the trailer block', () => {
   checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit);

@@ -35,14 +35,17 @@ export function metadata(pr, repo) {
   return { issue: issue.slice(1), audit, risk, review: field(body, 'Review') };
 }
 
-export function checkIssue(issue, audit, evidence) {
+export function checkIssue(issue, audit, evidence, final = false) {
   assert.equal(issue.state, 'open', 'Issue must remain open through validation');
   assert.ok(!issue.pull_request && issue.milestone, 'Expected a milestone issue');
-  assert.ok((issue.body || '').match(/\bAI-\d{4}-\d{4}\b/g)?.includes(audit), 'Record the audit ID on the issue');
+  assert.ok((issue.body || '').match(/(?<![\w-])AI-\d{4}-\d{4}(?![\w-])/g)?.includes(audit), 'Record the audit ID on the issue');
   const criteria = [...issue.body.matchAll(/^\s*[-*] \[[ xX]\] (AC\d+)\b/gm)].map(([, id]) => id);
   assert.ok(criteria.length > 0, 'Issue must list acceptance criteria');
   const results = evidenceResults(evidence);
-  for (const id of criteria) assert.ok(results.has(id), 'Missing evidence for ' + id);
+  for (const id of criteria) {
+    assert.ok(results.has(id), 'Missing evidence for ' + id);
+    if (final) assert.ok(/\bpassed\b/i.test(results.get(id)) && !/\b(failed|blocked|unverified)\b/i.test(results.get(id)), 'Only passed evidence supports a ready PR: ' + id);
+  }
 }
 
 function evidenceResults(evidence) {
@@ -91,7 +94,7 @@ async function run() {
     if (!response.ok) throw Error('GitHub read failed: ' + response.status);
     return response.json();
   }
-  checkIssue(await get('issues/' + issue), audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0]);
+  checkIssue(await get('issues/' + issue), audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0], !pr.draft);
   if (pr.base.ref === 'dev') {
     const commit = await get('commits/' + pr.head.sha);
     checkCommit(commit.commit.message, audit);
