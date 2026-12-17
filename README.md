@@ -96,3 +96,10 @@ Leave a setting unset to start without the dependency. A malformed connection st
 The [decision register](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) records the rationale. Endpoint examples are illustrative until the shared contracts are published.
 
 [Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
+
+## Rights and permissions
+
+All rights reserved. See [LICENSE](LICENSE). Commercial use and general
+reuse require a separate written agreement with the relevant rights
+holder. Third-party components retain their own terms. Public visibility
+also remains subject to GitHub's platform terms.
