@@ -44,7 +44,7 @@ export function checkIssue(issue, audit, evidence, final = false) {
   const results = evidenceResults(evidence);
   for (const id of criteria) {
     assert.ok(results.has(id), 'Missing evidence for ' + id);
-    if (final) assert.ok(/\bpassed\b/i.test(results.get(id)) && !/\b(failed|blocked|unverified)\b/i.test(results.get(id)), 'Only passed evidence supports a ready PR: ' + id);
+    if (final) assert.equal(results.get(id), 'passed', 'Only passed evidence supports a ready PR: ' + id);
   }
 }
 
@@ -55,11 +55,11 @@ function evidenceResults(evidence) {
     if (!ids) continue;
     const id = ids[0];
     assert.ok(new Set(ids).size === 1, 'Map each result to one criterion: ' + line);
-    assert.ok(new RegExp('^(?:[-*|]\\s*)?' + id + '\\b').test(line), 'Start each result with its criterion: ' + line);
-    assert.match(line, /\b(passed|failed|blocked|unverified)\b/i, 'Record passed, failed, blocked or unverified for ' + id);
+    const status = new RegExp('^(?:[-*|]\\s*)?' + id + '\\s*(?:[—:|-]\\s*)?(passed|failed|blocked|unverified)\\b', 'i').exec(line);
+    assert.ok(status, 'Give the status straight after ' + id + ': ' + line);
     assert.ok(line.split(/\s+/).length >= 4, 'Give substantive evidence for ' + id);
     assert.ok(!results.has(id), 'Duplicate evidence for ' + id);
-    results.set(id, line);
+    results.set(id, status[1].toLowerCase());
   }
   return results;
 }

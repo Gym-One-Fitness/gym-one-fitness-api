@@ -51,6 +51,15 @@ test('a ready PR accepts only passed evidence', () => {
     checkIssue(issue, audit, weak + '\nAC2 passed on the fixture', false);
   }
 });
+test('the status must follow the criterion, not appear anywhere in the narrative', () => {
+  const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first'};
+  for (const negated of ['AC1 not passed on the fixture', 'AC1 was passed by mistake on the fixture']) {
+    assert.throws(() => checkIssue(issue, audit, negated, true));
+    assert.throws(() => checkIssue(issue, audit, negated, false));
+  }
+  checkIssue(issue, audit, 'AC1 passed: blocked push was refused', true);
+  checkIssue(issue, audit, 'AC1 passed: blocked push was refused', false);
+});
 test('commit audit and agent trailers must be exact and in the trailer block', () => {
   checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit);
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + ' prose\nAI-Agent: OpenCode', audit));
