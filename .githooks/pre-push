@@ -1,0 +1,29 @@
+#!/bin/sh
+# Install a reviewed copy under .git/hooks so it also runs on older branches.
+set -eu
+fail() { echo "Gym One push refused: $*" >&2; exit 1; }
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/dev|refs/heads/test|refs/heads/main) fail "use a reviewed pull request for $remote_ref" ;;
+    refs/heads/*) ;;
+    *) fail "use the owner release process for other refs" ;;
+  esac
+  branch=${remote_ref#refs/heads/}
+  echo "$branch" | grep -Eq '^(feature|fix|refactor|docs|testing|chore|hotfix)/[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$' || fail "expected type/123-description"
+  [ "$local_sha" != "$zero" ] || fail "delete merged branches through GitHub"
+  [ "$(git symbolic-ref --quiet HEAD)" = "$remote_ref" ] || fail "push only the current issue branch"
+  [ "$local_sha" = "$(git rev-parse HEAD)" ] || fail "push the current revision"
+  if [ "$remote_sha" != "$zero" ]; then
+    git merge-base --is-ancestor "$remote_sha" "$local_sha" || fail "non-fast-forward update"
+  fi
+  base=$(git merge-base refs/remotes/origin/dev "$local_sha") || fail "fetch origin/dev first"
+  commits=$(git rev-list "$base..$local_sha")
+  [ -n "$commits" ] || fail "no issue changes"
+  for sha in $commits; do
+    audit=$(git show -s --format='%(trailers:key=AI-Audit,valueonly,separator=%x2C)' "$sha")
+    echo "$audit" | grep -Eq '^AI-[0-9]{4}-[0-9]{4}$' || fail "missing or invalid audit ID on $sha"
+    agent=$(git show -s --format='%(trailers:key=AI-Agent,valueonly,separator=%x2C)' "$sha")
+    [ -n "$agent" ] || fail "missing AI-Agent trailer on $sha"
+  done
+done

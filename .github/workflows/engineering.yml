@@ -1,0 +1,24 @@
+name: Engineering evidence
+on:
+  pull_request:
+    branches: [dev, test, main]
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test .github/scripts/check-pr.test.mjs
+      - run: node .github/scripts/check-pr.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

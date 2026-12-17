@@ -8,7 +8,7 @@ title: "[Ticket] v0.1 — "
 
 ## Scope
 
-- Private AI audit ID and related handoff IDs where applicable. Keep prompt text in private docs.
+- AI audit ID and related handoff IDs where applicable, used only as cross-references. Keep prompts, register details and sensitive material out of this public repository.
 
 - Parent epic or story, milestone and affected repositories
 - Starting branch and base commit for each repository
@@ -33,6 +33,12 @@ Replace examples with the complete ticket criteria. Preserve existing labels and
 | AC3 | | | | Unverified |
 
 Use passed, failed, blocked or unverified. Add a row per check. Record exact commands, platform, environment, baseline failures and sanitised evidence. Distinguish simulated, integration and device results.
+
+## Engineering progress
+
+- Assigned agent, risk, owner, starting revision and issue branch
+- Update this issue on start, significant progress, blockers, checks, PR, rework, integration and release validation.
+- Link the exact reviewed revision, independent review, integration commit and release evidence. Keep the issue open until validated.
 
 ## Handoff
 
