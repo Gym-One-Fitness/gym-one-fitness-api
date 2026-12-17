@@ -23,16 +23,19 @@ export function metadata(pr, repo) {
   }
   assert.match(body, /\bAC\d+\b/);
   const base = pr.base.ref;
+  let release, manifest;
   if (base === 'dev') {
     const match = /^(feature|fix|refactor|docs|testing|chore|hotfix)\/([1-9]\d*)-[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(pr.head.ref);
     assert.equal(match?.[2], issue.slice(1), 'Branch must match the issue');
   } else {
     assert.ok(base === 'test' || base === 'main', 'Unexpected destination');
     assert.equal(pr.head.ref, base === 'test' ? 'dev' : 'test');
-    assert.match(field(body, 'Release'), /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
-    assert.match(field(body, 'Manifest'), /^https:\/\/github\.com\/Gym-One-Fitness\/gym-one-fitness-docs\/blob\/[0-9a-f]{40}\/.+$/);
+    release = field(body, 'Release');
+    manifest = field(body, 'Manifest');
+    assert.match(release, /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+    assert.match(manifest, new RegExp('^https://github\\.com/Gym-One-Fitness/gym-one-fitness-docs/blob/[0-9a-f]{40}/releases/' + release.replaceAll('.', '\\.') + '\\.json$'));
   }
-  return { issue: issue.slice(1), audit, risk, review: field(body, 'Review') };
+  return { issue: issue.slice(1), audit, risk, review: field(body, 'Review'), release, manifest };
 }
 
 export function checkIssue(issue, audit, evidence, final = false) {
@@ -80,13 +83,27 @@ export function checkReview(comment, pr, risk, sensitive) {
   else if (pr.base.ref === 'test') assert.equal(reviewer, 'GPT-6.3 Astra');
   else if (sensitive || ['high','critical'].includes(risk)) assert.equal(reviewer, 'Independent OpenAI');
   else assert.match(reviewer, /^Independent (OpenCode|OpenAI)$/);
+  if (pr.base.ref !== 'dev') {
+    assert.equal(field(comment.body, 'Release'), field(pr.body, 'Release'), 'Review must name this release');
+    assert.equal(field(comment.body, 'Manifest'), field(pr.body, 'Manifest'), 'Review must name this manifest');
+    assert.equal(field(comment.body, 'Candidate'), pr.head.sha, 'Review must name this candidate revision');
+  }
+}
+
+export function checkManifest(text, pr, release, destination) {
+  const manifest = JSON.parse(text);
+  assert.equal(manifest.release, release, 'Manifest release must match the PR');
+  assert.equal(manifest.destination, destination, 'Manifest destination must match the PR');
+  const frozen = Object.values(manifest.frozen || {});
+  assert.ok(frozen.length > 0 && frozen.every(sha => /^[0-9a-f]{40}$/.test(sha)), 'Manifest must freeze full revisions');
+  assert.ok(frozen.includes(pr.head.sha), 'PR head must be a frozen revision');
 }
 
 async function run() {
   const pr = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
   pr.body = (pr.body || '').replaceAll('\r\n','\n');
   const repo = process.env.GITHUB_REPOSITORY;
-  const { issue, audit, risk, review } = metadata(pr, repo);
+  const { issue, audit, risk, review, release, manifest } = metadata(pr, repo);
   async function get(path) {
     const response = await fetch('https://api.github.com/repos/' + repo + '/' + path, {
       headers: { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN }, redirect: 'error'
@@ -112,6 +129,14 @@ async function run() {
   sensitive ||= files.some(f => [f.filename, f.previous_filename].some(path =>
     /(^|\/)(\.github|\.githooks|AGENTS\.md|opencode\.jsonc?|auth\w*|identity\w*|security|payments?|migrations?|health|permissions?|encryption|audit)([./]|$)/i.test(path || '')));
   checkReview(comment, pr, risk, sensitive);
+  if (pr.base.ref !== 'dev') {
+    const [, sha, path] = /\/blob\/([0-9a-f]{40})\/(.+)$/.exec(manifest);
+    const response = await fetch('https://api.github.com/repos/Gym-One-Fitness/gym-one-fitness-docs/contents/' + path + '?ref=' + sha, {
+      headers: { Accept: 'application/vnd.github.raw' }, redirect: 'error'
+    });
+    if (!response.ok) throw Error('Manifest read failed: ' + response.status);
+    checkManifest(await response.text(), pr, release, pr.base.ref);
+  }
   console.log('Review reference checked. Verify independence, release evidence and approval authority before merging.');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

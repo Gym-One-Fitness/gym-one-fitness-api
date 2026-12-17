@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { metadata, checkIssue, checkReview, checkCommit } from './check-pr.mjs';
+import { metadata, checkIssue, checkReview, checkCommit, checkManifest } from './check-pr.mjs';
 
 const repo = 'Gym-One-Fitness/example';
 const audit = 'AI-2026-0037';
@@ -76,14 +76,38 @@ test('stale, untrusted or insufficient review fails', () => {
   assert.throws(() => checkReview(review,pr,'low',true));
   checkReview({...review,body:review.body.replace('OpenCode','OpenAI')},pr,'critical',true);
 });
+const manifestUrl = 'https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/' + head + '/releases/v0.1.0.json';
+const bound = body => body + '\nRelease: v0.1.0\nManifest: ' + manifestUrl;
+const boundReview = who => ({...review, body: review.body.replace('Independent OpenCode', who) + '\nRelease: v0.1.0\nManifest: ' + manifestUrl + '\nCandidate: ' + head});
+
 test('promotions require sequential branches, pinned manifest and the correct reviewer', () => {
   for (const [from,to,who] of [['dev','test','GPT-6.3 Astra'],['test','main','Owner']]) {
-    const release = {...pr,head:{...pr.head,ref:from},base:{ref:to}};
-    assert.throws(() => metadata(release,repo));
-    release.body += '\nRelease: v0.1.0\nManifest: https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/' + head + '/release.md';
+    const release = {...pr,head:{...pr.head,ref:from},base:{ref:to},body:bound(pr.body)};
+    assert.throws(() => metadata({...pr,base:{ref:to},head:{...pr.head,ref:from}},repo));
     metadata(release,repo);
     assert.throws(() => metadata({...release,head:pr.head},repo));
     assert.throws(() => checkReview(review,release,'critical',true));
-    checkReview({...review,body:review.body.replace('Independent OpenCode',who)},release,'critical',true);
+    checkReview(boundReview(who),release,'critical',true);
   }
+});
+test('a promotion manifest must be pinned, match the release and freeze the candidate', () => {
+  const release = {...pr,head:{...pr.head,ref:'dev'},base:{ref:'test'},body:bound(pr.body)};
+  metadata(release,repo);
+  assert.throws(() => metadata({...release,body:release.body.replace('releases/v0.1.0.json','release.md')},repo));
+  assert.throws(() => metadata({...release,body:release.body.replace('Release: v0.1.0','Release: v0.1.0-x.y')},repo));
+  const manifest = frozen => JSON.stringify({release:'v0.1.0', destination:'test', frozen});
+  checkManifest(manifest({api: head, docs: 'b'.repeat(40)}), release, 'v0.1.0', 'test');
+  assert.throws(() => checkManifest(manifest({docs: 'b'.repeat(40)}), release, 'v0.1.0', 'test'));
+  assert.throws(() => checkManifest(manifest({api: head, docs: 'short'}), release, 'v0.1.0', 'test'));
+  assert.throws(() => checkManifest(JSON.stringify({release:'v0.1.1', destination:'test', frozen:{api:head}}), release, 'v0.1.0', 'test'));
+  assert.throws(() => checkManifest(JSON.stringify({release:'v0.1.0', destination:'main', frozen:{api:head}}), release, 'v0.1.0', 'test'));
+  assert.throws(() => checkManifest('{ not json', release, 'v0.1.0', 'test'));
+});
+test('a promotion review must name the same release, manifest and candidate', () => {
+  const release = {...pr,head:{...pr.head,ref:'dev'},base:{ref:'test'},body:bound(pr.body)};
+  checkReview(boundReview('GPT-6.3 Astra'),release,'critical',true);
+  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace('Release: v0.1.0', 'Release: v0.1.1')},release,'critical',true));
+  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace(manifestUrl, manifestUrl.replace(head, 'c'.repeat(40)))},release,'critical',true));
+  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace('Candidate: ' + head, 'Candidate: ' + 'd'.repeat(40))},release,'critical',true));
+  assert.throws(() => checkReview({...review, body: review.body.replace('Independent OpenCode', 'GPT-6.3 Astra')},release,'critical',true));
 });
