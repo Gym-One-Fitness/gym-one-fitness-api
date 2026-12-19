@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using ArchUnitNET.Domain;
 using ArchUnitNET.Fluent;
 using ArchUnitNET.Loader;
@@ -29,11 +30,36 @@ public sealed class ModuleTests
             .Should().NotDependOnAny(forbidden);
     }
 
+    private static IArchRule ModuleNamespaceRule(Assembly module)
+    {
+        var root = module.GetName().Name!;
+        return Types().That().ResideInAssembly(module)
+            .Should().ResideInNamespaceMatching($@"^{Regex.Escape(root)}(\.|$)");
+    }
+
     private static void Check(IArchRule rule)
     {
         var results = rule.Evaluate(Model).ToArray();
         Assert.NotEmpty(results);
         Assert.All(results, result => Assert.True(result.Passed, result.Description));
+    }
+
+    [Fact]
+    public void ModuleTypesResideUnderModuleRootNamespace()
+    {
+        Assert.NotEmpty(Modules);
+        foreach (var module in Modules)
+        {
+            Check(ModuleNamespaceRule(module));
+        }
+    }
+
+    [Fact]
+    public void ModuleNamespaceRuleDetectsMisplacedType()
+    {
+        var fixture = new ArchLoader().LoadAssemblies(typeof(ModuleTests).Assembly).Build();
+        var results = ModuleNamespaceRule(typeof(ModuleTests).Assembly).Evaluate(fixture);
+        Assert.Contains(results, result => !result.Passed && result.Description.Contains("MisplacedDependency"));
     }
 
     [Fact]
