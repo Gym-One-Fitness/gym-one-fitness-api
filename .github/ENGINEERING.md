@@ -1,6 +1,6 @@
 # Engineering handoff
 
-Use the [delivery workflow](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/dev/docs/git-workflow.md) and the applicable repository instructions. One issue, one branch, one PR to dev. Never push directly to dev, test or main.
+Use the [delivery workflow](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/git-workflow.md) and the applicable repository instructions. One issue, one branch, one PR to dev. Never push directly to dev, test or main.
 
 - Claim an open milestone issue, record its audit ID as a cross-reference in the body and post a start update. Keep prompts and register details out of public issues and PRs. Use a dedicated worktree if another agent is busy here.
 - Start from origin/dev. Use feature, fix, refactor, docs, testing, chore or authorised hotfix followed by a slash, issue number, hyphen and short description.

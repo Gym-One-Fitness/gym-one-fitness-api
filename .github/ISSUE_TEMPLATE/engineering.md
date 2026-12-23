@@ -46,4 +46,4 @@ Use passed, failed, blocked or unverified. Add a row per check. Record exact com
 - CI results for those commits and checks still outstanding
 - Security, privacy, compatibility and recovery impact where applicable
 - Remaining risks, blockers and next action
-- [Independent review](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/dev/docs/templates/independent-review.md) and revision reviewed
+- [Independent review](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/templates/independent-review.md) and revision reviewed

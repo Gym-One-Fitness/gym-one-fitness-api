@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+// GitHub computes author_association for the API viewer, so the Actions token
+// can report a private organization member as CONTRIBUTOR. Trust stable account
+// IDs and update this set only in a reviewed gate change.
+const REVIEW_POSTER_IDS = new Set([55795965]); // FahmidulHaque97, repository owner/admin
+
 function field(text, name) {
   const lines = text.split(/\r?\n/).filter(line => line.startsWith(name + ':'));
   assert.equal(lines.length, 1, 'Expected one ' + name + ' field');
@@ -75,7 +80,7 @@ export function checkCommit(message, audit) {
 }
 
 export function checkReview(comment, pr, risk, sensitive) {
-  assert.ok(['OWNER','MEMBER','COLLABORATOR'].includes(comment.author_association), 'Review must be posted by a collaborator');
+  assert.ok(REVIEW_POSTER_IDS.has(comment.user?.id), 'Review must be posted by a trusted repository maintainer');
   assert.equal(field(comment.body, 'Revision'), pr.head.sha, 'Review is stale');
   assert.equal(field(comment.body, 'Verdict'), 'Ready');
   const reviewer = field(comment.body, 'Reviewer');
