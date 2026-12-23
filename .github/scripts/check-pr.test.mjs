@@ -12,7 +12,7 @@ const body = [
   '## Independent review', 'Awaiting a fresh session'
 ].join('\n');
 const pr = { head: { ref: 'feature/7-example', sha: head, repo: { full_name: repo } }, base: { ref: 'dev' }, body };
-const review = {author_association:'MEMBER', body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
+const review = {user:{id:55795965}, author_association:'CONTRIBUTOR', body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
 
 test('branch, destination and issue must agree', () => {
   assert.equal(metadata(pr, repo).issue, '7');
@@ -68,10 +68,20 @@ test('commit audit and agent trailers must be exact and in the trailer block', (
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
 });
+test('review poster identity is independent of viewer author association', () => {
+  for (const author_association of ['OWNER','MEMBER','COLLABORATOR','CONTRIBUTOR','NONE',undefined]) {
+    checkReview({...review,author_association},pr,'critical',true);
+  }
+});
 test('stale, untrusted or insufficient review fails', () => {
   checkReview(review,pr,'low',false);
-  assert.throws(() => checkReview({...review,author_association:'NONE'},pr,'low',false));
+  for (const author_association of ['OWNER','MEMBER','COLLABORATOR','CONTRIBUTOR','NONE']) {
+    assert.throws(() => checkReview({...review,user:{id:1},author_association},pr,'low',false), /trusted repository maintainer/);
+  }
+  assert.throws(() => checkReview({...review,user:null},pr,'low',false), /trusted repository maintainer/);
+  assert.throws(() => checkReview({...review,user:{}},pr,'low',false), /trusted repository maintainer/);
   assert.throws(() => checkReview({...review,body:review.body.replace(head,'stale')},pr,'low',false));
+  assert.throws(() => checkReview({...review,body:review.body.replace('Verdict: Ready','Verdict: Changes needed')},pr,'low',false));
   checkReview(review,pr,'critical',false);
   checkReview(review,pr,'low',true);
   checkReview({...review,body:review.body.replace('OpenCode','OpenAI')},pr,'critical',true);
