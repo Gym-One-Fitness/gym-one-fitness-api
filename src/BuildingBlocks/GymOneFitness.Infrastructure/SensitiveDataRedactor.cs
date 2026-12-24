@@ -8,7 +8,7 @@ public static partial class SensitiveDataRedactor
     public const string Redacted = "[REDACTED]";
 
     private const string SensitiveKeys =
-        "authorization|cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|jwt|password|passwd|passcode|client[_-]?secret|secret|api[_-]?key|credential|recovery(?:[_-]?code)?|otp|pin(?:[_-]?code)?|session(?:[_-]?id)?|qr(?:[_-]?code)?|health(?:[_-]?(?:data|value|record))?|message(?:[_-]?content)?|medical(?:[_-]?(?:data|value|record))?|content|body|payload|reason";
+        "authorization|cookie|access[_-]?tokens?|refresh[_-]?tokens?|id[_-]?tokens?|tokens?|jwt|passwords?|passwd|passcodes?|client[_-]?secrets?|secrets?|api[_-]?keys?|credential|recovery(?:[_-]?codes?)?|otp|pin(?:[_-]?codes?)?|sessions?(?:[_-]?ids?)?|qr(?:[_-]?codes?)?|health(?:[_-]?(?:data|values?|records?))?|message(?:[_-]?contents?)?|medical(?:[_-]?(?:data|values?|records?))?|contents?|bod(?:y|ies)|payloads?|reasons?";
 
     private static readonly string[] SensitiveKeyFragments =
     [
@@ -106,6 +106,6 @@ public static partial class SensitiveDataRedactor
     private static partial Regex JwtPattern();
 
     [GeneratedRegex(
-        "(?i)(?<prefix>(?<![A-Za-z0-9])[\"']?(?:" + SensitiveKeys + ")[\"']?(?![A-Za-z0-9])\\s*[:=]\\s*)(?:\"(?<double>[^\"\\r\\n]*)\"|'(?<single>[^'\\r\\n]*)'|(?<plain>[^\\r\\n\"']+))")]
+        @"(?i)(?<prefix>[""']?(?:" + SensitiveKeys + @")[""']?(?![A-Za-z0-9])\s*[:=]\s*)(?:""(?<double>(?:\\.|[^""\\\r\n])*)""|'(?<single>(?:\\.|[^'\\\r\n])*)'|(?<plain>[^\r\n]+))")]
     private static partial Regex ValuePattern();
 }

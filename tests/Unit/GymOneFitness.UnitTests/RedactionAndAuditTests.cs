@@ -82,6 +82,38 @@ public sealed class RedactionAndAuditTests
     }
 
     [Fact]
+    public void RedactsCamelCasePrefixedAndEscapedJsonSensitiveValuesInFreeText()
+    {
+        var values = """
+            sessionToken=fictional-session-token
+            authToken=fictional-auth-token bearerToken=fictional-bearer-token
+            dbPassword=fictional-db-password adminPassword=fictional-admin-password mySecret=fictional-my-secret userRecoveryCode=ABCD-EFGH-1234
+            {"sessionToken":"fictional-json-session-token","dbPassword":"fictional-json-password"}
+            {"password":"a\"b-private"}
+            {"message":"say \"hello\" privately"}
+            body={"heartRate":120,"note":"private nested note"}
+            {"tokens":["fictional-plural-token"]}
+            """;
+
+        var redacted = SensitiveDataRedactor.Redact(values);
+        foreach (var raw in new[]
+                 {
+                     "fictional-session-token", "fictional-auth-token", "fictional-bearer-token",
+                     "fictional-db-password", "fictional-admin-password", "fictional-my-secret",
+                     "ABCD-EFGH-1234", "fictional-json-session-token", "fictional-json-password",
+                     "b-private", "hello", "privately", "private nested note", "fictional-plural-token"
+                 })
+        {
+            Assert.DoesNotContain(raw, redacted);
+        }
+
+        Assert.Equal("sessionToken=[REDACTED]", SensitiveDataRedactor.Redact("sessionToken=fictional-session-token"));
+        Assert.Equal("dbPassword=[REDACTED]", SensitiveDataRedactor.Redact("dbPassword=fictional-db-password"));
+        Assert.Equal("""{"sessionToken":"[REDACTED]"}""",
+            SensitiveDataRedactor.Redact("""{"sessionToken":"fictional-json-session-token"}"""));
+    }
+
+    [Fact]
     public void StructuredLogsCorrelateBackgroundWorkAndRedactSensitiveValues()
     {
         var writer = new StringWriter();
@@ -185,6 +217,15 @@ public sealed class RedactionAndAuditTests
         Assert.Equal(SensitiveDataRedactor.Redacted, firstLine.RootElement.GetProperty("fields").GetProperty("Body").GetString());
         using var healthLine = JsonDocument.Parse(lines[1]);
         Assert.Equal("Health: [REDACTED]", healthLine.RootElement.GetProperty("message").GetString());
+
+        logger.LogInformation("Raw {Details}",
+            "sessionToken=fictional-free-session-token dbPassword=fictional-free-db-password");
+        var lastLine = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1];
+        Assert.DoesNotContain("fictional-free-session-token", lastLine);
+        Assert.DoesNotContain("fictional-free-db-password", lastLine);
+        using var detailsLine = JsonDocument.Parse(lastLine);
+        Assert.Equal("Raw sessionToken=[REDACTED]", detailsLine.RootElement.GetProperty("message").GetString());
+        Assert.Equal("sessionToken=[REDACTED]", detailsLine.RootElement.GetProperty("fields").GetProperty("Details").GetString());
     }
 
     [Fact]
