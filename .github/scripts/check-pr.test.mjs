@@ -284,6 +284,17 @@ test('old draft events and changed revisions are rejected on an unchanged SHA', 
   } finally {
     rmSync(changed.dir, { recursive: true, force: true });
   }
+
+  const movedBase = { ...readyEvent, base: { ref: 'test' } };
+  const baseChanged = fixtureEnv(readyEvent);
+  try {
+    await assert.rejects(
+      () => run({ env: baseChanged.env, fetchImpl: routeFetch({ [apiUrl('pulls/7')]: jsonResponse(movedBase) }), log: () => {} }),
+      /base changed since this event/
+    );
+  } finally {
+    rmSync(baseChanged.dir, { recursive: true, force: true });
+  }
 });
 
 test('withdrawn or deleted review evidence is refused on an unchanged SHA', async () => {
