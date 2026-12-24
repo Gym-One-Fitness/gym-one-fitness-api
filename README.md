@@ -6,7 +6,7 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 
 [API #3](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/3) provides a runnable API, IdentityServer host and worker. All three expose only operational health probes. The Facilities module resolves the gym’s local date from an injected clock and a configured IANA time zone. It has no public HTTP route.
 
-EF Core migrations, Duende sign-in, account reads and durable jobs follow in separate tickets. The identity host does not issue tokens. The worker runs no business jobs. Use fictional data only.
+EF Core persistence, shared error handling and audit foundations are in place. Duende sign-in, account reads and durable jobs follow in separate tickets. The identity host does not issue tokens. The worker runs no business jobs. Use fictional data only.
 
 ### Start with Docker Compose
 
@@ -80,7 +80,7 @@ curl -i http://127.0.0.1:5100/health/ready
 | `/health/live` | HTTP 200 and `Healthy` while the process can serve requests. No database access. |
 | `/health/ready` | HTTP 200 and `Healthy` after a PostgreSQL `SELECT 1` succeeds. HTTP 503 and `Unhealthy` when the store is unconfigured or unavailable. The check has a three-second timeout. |
 
-Supply a PostgreSQL connection string to each process through its own runtime secret source. Use `ConnectionStrings__Business` for the API, `ConnectionStrings__Identity` for identity and `ConnectionStrings__Worker` for the worker. Use separate credentials and keep identity data separate from business data. The identity probe is provisional pending agreement on identity storage. Never commit credentials or put them in command arguments.
+Supply a PostgreSQL connection string to each process through its own runtime secret source. Use `ConnectionStrings__Business` for the API, `ConnectionStrings__Identity` for identity and `ConnectionStrings__Worker` for the worker. Use separate credentials and keep identity data separate from business data. The identity probe verifies connectivity only; the identity store boundary is agreed as a separate `gym_one_identity` database, with identity schemas, sign-in integration and operational grants following in API #7 and #14. Never commit credentials or put them in command arguments.
 
 Leave a setting unset to start without the dependency. A malformed connection string or one missing the host or database fails startup. Restart after changing configuration. An already configured store can recover without a process restart. Readiness currently verifies database connectivity only.
 
