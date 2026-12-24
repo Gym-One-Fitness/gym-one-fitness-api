@@ -27,7 +27,7 @@ internal sealed class UsersSeeder(UsersDbContext dbContext) : IUsersSeeder
     internal static string ValidateIssuer(string issuer)
     {
         if (string.IsNullOrWhiteSpace(issuer)
-            || !string.Equals(issuer, issuer.Trim(), StringComparison.Ordinal)
+            || issuer.Any(character => char.IsWhiteSpace(character) || char.IsControl(character))
             || !Uri.TryCreate(issuer, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             || string.IsNullOrEmpty(uri.Host)
@@ -36,7 +36,7 @@ internal sealed class UsersSeeder(UsersDbContext dbContext) : IUsersSeeder
             || !string.IsNullOrEmpty(uri.Fragment))
         {
             throw new ArgumentException(
-                "The configured issuer must be an absolute HTTP or HTTPS URI without surrounding whitespace, user info, query or fragment.",
+                "The configured issuer must be an absolute HTTP or HTTPS URI without whitespace, control characters, user info, query or fragment.",
                 nameof(issuer));
         }
 

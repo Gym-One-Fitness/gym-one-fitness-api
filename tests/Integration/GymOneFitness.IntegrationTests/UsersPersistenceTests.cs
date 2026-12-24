@@ -80,6 +80,7 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
             seeder.SeedFictionalUserAsync("https://other-auth.foundation.test"));
 
         Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
+        Assert.Equal("pk_users", error.ConstraintName);
         var user = Assert.Single(await context.Users.AsNoTracking().ToListAsync());
         Assert.Equal(FictionalUserSeed.AccountId, user.Id);
         Assert.Equal(ConfiguredIssuer, user.Issuer);
@@ -97,6 +98,10 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
     [InlineData("https://user@auth.foundation.test")]
     [InlineData("https://auth.foundation.test?tenant=1")]
     [InlineData("https://auth.foundation.test#fragment")]
+    [InlineData("https://auth.foundation.test/\tpath")]
+    [InlineData("https://auth.foundation.test/\npath")]
+    [InlineData("https://auth.foundation.test/pa th")]
+    [InlineData("https://auth.foundation.test/\u00A0path")]
     public async Task InvalidIssuerIsRejectedWithoutWritingAUser(string? issuer)
     {
         await DropUsersSchemaAsync();
