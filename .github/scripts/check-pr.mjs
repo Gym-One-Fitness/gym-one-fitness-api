@@ -103,25 +103,31 @@ export function checkManifest(text, pr, release, destination) {
   assert.ok(frozen.includes(pr.head.sha), 'PR head must be a frozen revision');
 }
 
-async function run() {
-  const pr = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
-  pr.body = (pr.body || '').replaceAll('\r\n','\n');
-  const repo = process.env.GITHUB_REPOSITORY;
-  const { issue, audit, risk, review, release, manifest } = metadata(pr, repo);
+export async function run({ env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+  const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+  const repo = env.GITHUB_REPOSITORY;
   async function get(path) {
-    const response = await fetch('https://api.github.com/repos/' + repo + '/' + path, {
-      headers: { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN }, redirect: 'error'
+    const response = await fetchImpl('https://api.github.com/repos/' + repo + '/' + path, {
+      headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN }, redirect: 'error'
     });
     if (!response.ok) throw Error('GitHub read failed: ' + response.status);
     return response.json();
   }
+  const pr = await get('pulls/' + event.number);
+  pr.body = (pr.body || '').replaceAll('\r\n', '\n');
+  assert.equal(pr.state, 'open', 'Pull request must remain open');
+  assert.equal(pr.number, event.number, 'Pull request number changed');
+  assert.equal(pr.head.sha, event.head.sha, 'Pull request head changed since this event; rerun');
+  assert.equal(pr.base.ref, event.base.ref, 'Pull request base changed since this event; rerun');
+  assert.equal(Boolean(pr.draft), Boolean(event.draft), 'Pull request draft state changed since this event; rerun');
+  const { issue, audit, risk, review, release, manifest } = metadata(pr, repo);
   checkIssue(await get('issues/' + issue), audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0], !pr.draft);
   if (pr.base.ref === 'dev') {
     const commit = await get('commits/' + pr.head.sha);
     checkCommit(commit.commit.message, audit);
   }
   if (pr.draft) {
-    console.log('Draft metadata checked. Independent review is outstanding.');
+    log('Draft metadata checked. Not review evidence. Independent review remains outstanding.');
     return;
   }
   const prefix = pr.html_url + '#issuecomment-';
@@ -135,12 +141,12 @@ async function run() {
   checkReview(comment, pr, risk, sensitive);
   if (pr.base.ref !== 'dev') {
     const [, sha, path] = /\/blob\/([0-9a-f]{40})\/(.+)$/.exec(manifest);
-    const response = await fetch('https://api.github.com/repos/Gym-One-Fitness/gym-one-fitness-docs/contents/' + path + '?ref=' + sha, {
+    const response = await fetchImpl('https://api.github.com/repos/Gym-One-Fitness/gym-one-fitness-docs/contents/' + path + '?ref=' + sha, {
       headers: { Accept: 'application/vnd.github.raw' }, redirect: 'error'
     });
     if (!response.ok) throw Error('Manifest read failed: ' + response.status);
     checkManifest(await response.text(), pr, release, pr.base.ref);
   }
-  console.log('Review reference checked. Verify independence, release evidence and approval authority before merging.');
+  log('Review reference checked. Metadata only: verify the current review comment, independent review and branch protection before merging.');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();
