@@ -11,6 +11,8 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
 {
     private const string MigrationId = "20261224153415_InitialCreate";
 
+    private const string ConfiguredIssuer = "https://auth.foundation.test";
+
     [Fact]
     public async Task CleanInstallAppliesOwnedMigrationAndSeedsOneStableMapping()
     {
@@ -26,13 +28,13 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
             await TableNamesAsync("users"));
 
         var seeder = new UsersSeeder(context);
-        await seeder.SeedFictionalUserAsync();
-        await seeder.SeedFictionalUserAsync();
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
 
         var users = await context.Users.AsNoTracking().ToListAsync();
         var user = Assert.Single(users);
         Assert.Equal(FictionalUserSeed.AccountId, user.Id);
-        Assert.Equal(FictionalUserSeed.Issuer, user.Issuer);
+        Assert.Equal(ConfiguredIssuer, user.Issuer);
         Assert.Equal(FictionalUserSeed.Subject, user.Subject);
         Assert.Equal(UserStatus.Active, user.Status);
         Assert.Equal(UsersSeeder.SeedTimestamp, user.CreatedAt);
@@ -47,22 +49,71 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
         await using var context = CreateContext();
         await context.Database.MigrateAsync();
         var seeder = new UsersSeeder(context);
-        await seeder.SeedFictionalUserAsync();
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
 
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE users.users
             SET status = {UserStatus.Suspended}, updated_at = {UsersSeeder.SeedTimestamp.AddHours(1)}, version = 2
             WHERE id = {FictionalUserSeed.AccountId}
             """);
-        await seeder.SeedFictionalUserAsync();
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
 
         var user = Assert.Single(await context.Users.AsNoTracking().ToListAsync());
         Assert.Equal(FictionalUserSeed.AccountId, user.Id);
-        Assert.Equal(FictionalUserSeed.Issuer, user.Issuer);
+        Assert.Equal(ConfiguredIssuer, user.Issuer);
         Assert.Equal(FictionalUserSeed.Subject, user.Subject);
         Assert.Equal(UserStatus.Suspended, user.Status);
         Assert.Equal(2, user.Version);
         Assert.Equal(UsersSeeder.SeedTimestamp.AddHours(1), user.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task ChangedConfiguredIssuerFailsWithoutChangingExistingMapping()
+    {
+        await DropUsersSchemaAsync();
+        await using var context = CreateContext();
+        await context.Database.MigrateAsync();
+        var seeder = new UsersSeeder(context);
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() =>
+            seeder.SeedFictionalUserAsync("https://other-auth.foundation.test"));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
+        Assert.Equal("pk_users", error.ConstraintName);
+        var user = Assert.Single(await context.Users.AsNoTracking().ToListAsync());
+        Assert.Equal(FictionalUserSeed.AccountId, user.Id);
+        Assert.Equal(ConfiguredIssuer, user.Issuer);
+        Assert.Equal(FictionalUserSeed.Subject, user.Subject);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("relative-path")]
+    [InlineData("ftp://auth.foundation.test")]
+    [InlineData(" https://auth.foundation.test")]
+    [InlineData("https://auth.foundation.test ")]
+    [InlineData("https://user@auth.foundation.test")]
+    [InlineData("https://auth.foundation.test?tenant=1")]
+    [InlineData("https://auth.foundation.test#fragment")]
+    [InlineData("https://auth.foundation.test/\tpath")]
+    [InlineData("https://auth.foundation.test/\npath")]
+    [InlineData("https://auth.foundation.test/pa th")]
+    [InlineData("https://auth.foundation.test/\u00A0path")]
+    public async Task InvalidIssuerIsRejectedWithoutWritingAUser(string? issuer)
+    {
+        await DropUsersSchemaAsync();
+        await using var context = CreateContext();
+        await context.Database.MigrateAsync();
+        var seeder = new UsersSeeder(context);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            seeder.SeedFictionalUserAsync(issuer!));
+
+        Assert.Equal("issuer", error.ParamName);
+        Assert.Empty(await context.Users.AsNoTracking().ToListAsync());
     }
 
     [Fact]
@@ -72,7 +123,7 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
         await using var context = CreateContext();
         await context.Database.MigrateAsync();
         var seeder = new UsersSeeder(context);
-        await seeder.SeedFictionalUserAsync();
+        await seeder.SeedFictionalUserAsync(ConfiguredIssuer);
         var otherId = Guid.Parse("01a27100-0000-7000-8000-000000000002");
         var timestamp = UsersSeeder.SeedTimestamp;
 
@@ -80,12 +131,12 @@ public sealed class UsersPersistenceTests(PostgresFixture fixture) : IClassFixtu
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO users.users (id, issuer, subject, status, created_at, updated_at, version)
-                VALUES ({otherId}, {FictionalUserSeed.Issuer}, {"fictional-other-subject"}, {UserStatus.Active}, {timestamp}, {timestamp}, 1)
+                VALUES ({otherId}, {ConfiguredIssuer}, {"fictional-other-subject"}, {UserStatus.Active}, {timestamp}, {timestamp}, 1)
                 """);
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
                 context.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO users.users (id, issuer, subject, status, created_at, updated_at, version)
-                    VALUES ({Guid.NewGuid()}, {FictionalUserSeed.Issuer}, {FictionalUserSeed.Subject}, {UserStatus.Active}, {timestamp}, {timestamp}, 1)
+                    VALUES ({Guid.NewGuid()}, {ConfiguredIssuer}, {FictionalUserSeed.Subject}, {UserStatus.Active}, {timestamp}, {timestamp}, 1)
                     """));
             Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
             await transaction.RollbackAsync();
