@@ -1,6 +1,7 @@
 using GymOneFitness.Facilities;
 using GymOneFitness.Infrastructure;
 using GymOneFitness.Presentation;
+using GymOneFitness.Users;
 using Microsoft.AspNetCore.Builder;
 
 namespace GymOneFitness.Worker;
@@ -12,6 +13,7 @@ public sealed class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.AddRedactedStructuredLogging();
         builder.Services.AddFacilities();
+        builder.Services.AddUsers(builder.Configuration.GetConnectionString("Worker"));
         builder.Services.AddHostHealth("Worker");
         builder.Services.AddApiProblemDetails();
         builder.Services.AddFoundationAuditTrail();

@@ -1,6 +1,7 @@
 using GymOneFitness.Facilities;
 using GymOneFitness.Infrastructure;
 using GymOneFitness.Presentation;
+using GymOneFitness.Users;
 
 namespace GymOneFitness.Api;
 
@@ -11,6 +12,7 @@ public sealed class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.AddRedactedStructuredLogging();
         builder.Services.AddFacilities();
+        builder.Services.AddUsers(builder.Configuration.GetConnectionString("Business"));
         builder.Services.AddHostHealth("Business");
         builder.Services.AddApiProblemDetails();
         builder.Services.AddFoundationAuditTrail();
