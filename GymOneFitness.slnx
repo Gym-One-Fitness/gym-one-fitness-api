@@ -11,6 +11,7 @@
   </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/GymOneFitness.Facilities/GymOneFitness.Facilities.csproj" />
+    <Project Path="src/Modules/GymOneFitness.Users/GymOneFitness.Users.csproj" />
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/Architecture/">
@@ -18,6 +19,9 @@
   </Folder>
   <Folder Name="/tests/Functional/">
     <Project Path="tests/Functional/GymOneFitness.FunctionalTests/GymOneFitness.FunctionalTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/GymOneFitness.IntegrationTests/GymOneFitness.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/tests/Unit/">
     <Project Path="tests/Unit/GymOneFitness.UnitTests/GymOneFitness.UnitTests.csproj" />
