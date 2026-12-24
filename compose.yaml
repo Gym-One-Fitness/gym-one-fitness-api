@@ -39,9 +39,12 @@ services:
       args: { HOST: IdentityServer }
     command: ["GymOneFitness.IdentityServer.dll"]
     ports: ["127.0.0.1:${IDENTITY_PORT:-5101}:8080"]
-    secrets: [identity.pgpass]
+    secrets: [identity.pgpass, identity-web-client-secret]
     environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Auth__Issuer: ${IDENTITY_ISSUER:-http://localhost:5101}
       ConnectionStrings__Identity: Host=postgres;Database=gym_one_identity;Username=gym_identity;Passfile=/run/secrets/identity.pgpass
+      Auth__WebClientSecretFile: /run/secrets/identity-web-client-secret
 
   worker:
     <<: *host
@@ -65,5 +68,7 @@ secrets:
     file: ${GYM_SECRETS_DIR:-./.local/secrets}/api.pgpass
   identity.pgpass:
     file: ${GYM_SECRETS_DIR:-./.local/secrets}/identity.pgpass
+  identity-web-client-secret:
+    file: ${GYM_SECRETS_DIR:-./.local/secrets}/identity-web-client-secret
   worker.pgpass:
     file: ${GYM_SECRETS_DIR:-./.local/secrets}/worker.pgpass

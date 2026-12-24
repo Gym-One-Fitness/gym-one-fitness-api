@@ -4,6 +4,8 @@
 
 Propose a separate PostgreSQL database named `gym_one_identity`. Generate physical tables from the selected ASP.NET Core Identity and Duende EF stores. Compare generated keys, lengths, constraints and indexes against this logical mapping before accepting the first migration. Business table defaults do not apply.
 
+**Foundation implementation · API #7.** The local authority uses `IdentityDatabaseContext` in schema `identity` with migration `20261224174043_InitialIdentity` and `OperationalDatabaseContext` in schema `operational` with migration `20261224174044_InitialOperational`, each with its own migration history table in `gym_one_identity`. The fictional seed creates one verified ASP.NET Core Identity user with subject `fictional-foundation-user` and only the `Customer` role; the `(issuer, subject)` pair maps through the business store to the API #5 account UUID without a cross-database foreign key or email matching. Configuration names, local client registrations, guarded seeding, migration commands and token policy are documented in the [API README](../../README.md#identity-authority).
+
 | Proposed schema | Framework entities | Required behaviour |
 | --- | --- | --- |
 | `identity` | Users, roles, user roles, user claims, role claims, logins and tokens | Stable user key, unique normalised login, unique provider and provider key, unique user-role pair. Keep credentials, MFA and recovery here. |

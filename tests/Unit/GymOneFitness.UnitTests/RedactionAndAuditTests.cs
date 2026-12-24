@@ -14,6 +14,10 @@ public sealed class RedactionAndAuditTests
     [InlineData("refresh_token", true)]
     [InlineData("Password", true)]
     [InlineData("ClientSecret", true)]
+    [InlineData("AuthorizationCode", true)]
+    [InlineData("CodeVerifier", true)]
+    [InlineData("CodeChallenge", true)]
+    [InlineData("Code", true)]
     [InlineData("QrCode", true)]
     [InlineData("HealthValue", true)]
     [InlineData("MessageContent", true)]
@@ -56,6 +60,28 @@ public sealed class RedactionAndAuditTests
         Assert.DoesNotContain(jwt, redacted);
         Assert.Contains(SensitiveDataRedactor.Redacted, redacted);
         Assert.DoesNotContain(SensitiveDataRedactor.Redacted, SensitiveDataRedactor.Redact("Account loaded"));
+    }
+
+    [Fact]
+    public void RedactsAuthorizationCodesAndPkceSecretsWhileKeepingStatusCodes()
+    {
+        const string value = """
+            {"code":"fictional-auth-code","code_verifier":"fictional-code-verifier","code_challenge":"fictional-code-challenge","AuthorizationCode":"****C1-1","StatusCode":200}
+            """;
+
+        var redacted = SensitiveDataRedactor.Redact(value);
+
+        foreach (var secret in new[]
+                 {
+                     "fictional-auth-code", "fictional-code-verifier", "fictional-code-challenge", "****C1-1"
+                 })
+        {
+            Assert.DoesNotContain(secret, redacted, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("\"StatusCode\":200", redacted, StringComparison.Ordinal);
+        Assert.Contains("\"code\":\"[REDACTED]\"", redacted, StringComparison.Ordinal);
+        Assert.Contains("\"code_verifier\":\"[REDACTED]\"", redacted, StringComparison.Ordinal);
     }
 
     [Fact]

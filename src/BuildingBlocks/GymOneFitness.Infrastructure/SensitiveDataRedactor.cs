@@ -8,7 +8,7 @@ public static partial class SensitiveDataRedactor
     public const string Redacted = "[REDACTED]";
 
     private const string SensitiveKeys =
-        "authorization|cookie|access[_-]?tokens?|refresh[_-]?tokens?|id[_-]?tokens?|tokens?|jwt|passwords?|passwd|passcodes?|client[_-]?secrets?|secrets?|api[_-]?keys?|credential|recovery(?:[_-]?codes?)?|otp|pin(?:[_-]?codes?)?|sessions?(?:[_-]?ids?)?|qr(?:[_-]?codes?)?|health(?:[_-]?(?:data|values?|records?))?|message(?:[_-]?contents?)?|medical(?:[_-]?(?:data|values?|records?))?|contents?|bod(?:y|ies)|payloads?|reasons?";
+        "authorization|cookie|access[_-]?tokens?|refresh[_-]?tokens?|id[_-]?tokens?|tokens?|jwt|passwords?|passwd|passcodes?|client[_-]?secrets?|secrets?|api[_-]?keys?|credential|recovery(?:[_-]?codes?)?|otp|pin(?:[_-]?codes?)?|sessions?(?:[_-]?ids?)?|authorization[_-]?codes?|auth[_-]?codes?|code[_-]?verifiers?|code[_-]?challenges?|(?<![A-Za-z0-9])code|qr(?:[_-]?codes?)?|health(?:[_-]?(?:data|values?|records?))?|message(?:[_-]?contents?)?|medical(?:[_-]?(?:data|values?|records?))?|contents?|bod(?:y|ies)|payloads?|reasons?";
 
     private static readonly string[] SensitiveKeyFragments =
     [
@@ -24,6 +24,10 @@ public static partial class SensitiveDataRedactor
         "recovery",
         "otp",
         "session",
+        "codeverifier",
+        "codechallenge",
+        "authorizationcode",
+        "authcode",
         "apikey",
         "qr",
         "health",
@@ -34,7 +38,7 @@ public static partial class SensitiveDataRedactor
         "reason"
     ];
 
-    private static readonly string[] SensitiveExactKeys = ["content", "pin", "pincode"];
+    private static readonly string[] SensitiveExactKeys = ["code", "content", "pin", "pincode"];
 
     public static bool IsSensitiveKey(string? key)
     {
