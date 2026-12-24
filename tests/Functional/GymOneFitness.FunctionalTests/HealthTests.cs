@@ -20,6 +20,7 @@ public abstract class HealthTests<THost>(string database) where THost : class
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Gym:TimeZone"] = "Europe/London",
+                    ["Auth:WebClientSecret"] = "fictional-health-test-web-secret",
                     ["ConnectionStrings:Business"] = "wrong-store",
                     ["ConnectionStrings:Worker"] = "wrong-store",
                     ["ConnectionStrings:Identity"] = "wrong-store",

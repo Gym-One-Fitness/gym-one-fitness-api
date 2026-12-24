@@ -4,5 +4,6 @@
 !Directory.Packages.props
 !src/**/*.csproj
 !src/**/*.cs
+!src/**/appsettings*.json
 **/bin/
 **/obj/

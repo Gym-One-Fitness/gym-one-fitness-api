@@ -139,7 +139,12 @@ public sealed class ProblemDetailsTests
         Assert.Equal("RESOURCE_NOT_FOUND", workerDocument.RootElement.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(workerDocument.RootElement.GetProperty("traceId").GetString()));
 
-        await using var identityFactory = new WebApplicationFactory<IdentityServer.Program>();
+        await using var identityFactory = new WebApplicationFactory<IdentityServer.Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Auth:WebClientSecret"] = "fictional-test-web-client-secret"
+                })));
         using var identityClient = identityFactory.CreateClient();
         using var identityResponse = await identityClient.GetAsync("/missing-identity-route");
         Assert.Equal(HttpStatusCode.NotFound, identityResponse.StatusCode);
