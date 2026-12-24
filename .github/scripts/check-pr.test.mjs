@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { metadata, checkIssue, checkReview, checkCommit, checkManifest, run } from './check-pr.mjs';
 
 const repo = 'Gym-One-Fitness/example';
@@ -14,8 +16,9 @@ const body = [
   '## Verification', 'Unit tests passed', '## Risk and rollback', 'Revert the example',
   '## Independent review', 'Awaiting a fresh session'
 ].join('\n');
-const pr = { head: { ref: 'feature/7-example', sha: head, repo: { full_name: repo } }, base: { ref: 'dev' }, body };
-const review = {user:{id:55795965}, author_association:'CONTRIBUTOR', body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
+const issueUrl = 'https://api.github.com/repos/' + repo + '/issues/7';
+const pr = { head: { ref: 'feature/7-example', sha: head, repo: { full_name: repo } }, base: { ref: 'dev' }, body, number: 7, html_url: 'https://github.com/' + repo + '/pull/7', issue_url: issueUrl, draft: false, state: 'open', changed_files: 1 };
+const review = {user:{id:55795965}, author_association:'CONTRIBUTOR', issue_url: issueUrl, body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
 
 test('branch, destination and issue must agree', () => {
   assert.equal(metadata(pr, repo).issue, '7');
@@ -36,7 +39,7 @@ test('require an open milestone issue with matching audit evidence', () => {
 test('reject issues without criteria, longer audit IDs and missing or weak results', () => {
   const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
   assert.throws(() => checkIssue({...issue, body: audit}, audit, 'AC1 passed on the fixture'));
-  assert.throws(() => checkIssue({...issue, body: 'AI-2026-00370\n- [ ] AC1 — first'}, audit, 'AC1 passed on the fixture'));
+  assert.throws(() => checkIssue({...issue, body: 'AI-2026-00370\n- [ ] AC1 — first'}, audit, 'AC1 passed on the fixture'), /Record the audit ID/);
   assert.throws(() => checkIssue(issue, audit, 'AC1 passed on the fixture'));
   assert.throws(() => checkIssue(issue, audit, 'AC1\nAC2 passed on the fixture'));
   assert.throws(() => checkIssue(issue, audit, 'AC1 passed\nAC2 passed on the fixture'));
@@ -45,6 +48,10 @@ test('reject issues without criteria, longer audit IDs and missing or weak resul
   assert.throws(() => checkIssue(issue, audit, 'AC1 pending on the fixture\nAC2 passed on the fixture'));
   checkIssue(issue, audit, 'AC1 blocked by a missing fixture\nAC2 unverified until review');
   assert.throws(() => checkIssue({...issue, body: audit + '-extra\n- [ ] AC1 — first\n- [ ] AC2 — second'}, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture'));
+  const later = {...issue, body: audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second\n- [ ] AC3 — later addition'};
+  assert.throws(() => checkIssue(later, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture'), /Missing evidence for AC3/);
+  checkIssue(later, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture\nAC3 blocked on a later fixture', false);
+  assert.throws(() => checkIssue(later, audit, 'AC1 passed on the fixture\nAC2 passed on the fixture\nAC3 blocked on a later fixture', true), /Only passed evidence/);
 });
 test('a ready PR accepts only passed evidence', () => {
   const issue = {state:'open', milestone:{}, body:audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second'};
@@ -70,6 +77,18 @@ test('commit audit and agent trailers must be exact and in the trailer block', (
   assert.throws(() => checkCommit('AI-Audit: ' + audit + '\n\nReserve checks', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: ', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent:OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent:   ', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nprose line', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nprose line\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nSigned-off-by: B\nTrailing prose in final block.', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\n  continuation', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nai-audit: ' + audit + '\nai-agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: One\nAI-Agent: Two', audit));
+  assert.throws(() => checkCommit('Reserve checks\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
 });
 test('review poster identity is independent of viewer author association', () => {
   for (const author_association of ['OWNER','MEMBER','COLLABORATOR','CONTRIBUTOR','NONE',undefined]) {
@@ -152,24 +171,19 @@ function errorResponse(status) {
   };
 }
 
-function fullBody(reviewValue) {
+function fullBody(reviewValue, extra = '') {
   return [
     'Issue: #7', 'Audit: ' + audit, 'Risk: low', 'Review: ' + reviewValue,
     '## Scope', 'Check fixture metadata', '## Acceptance evidence',
     'AC1 passed on the fixture', 'AC2 passed on the fixture',
     '## Verification', 'Node tests passed', '## Risk and rollback', 'Revert the fixture',
     '## Independent review', 'Recorded in a review comment'
-  ].join('\n');
+  ].join('\n') + extra;
 }
 
-const apiUrl = path => 'https://api.github.com/repos/' + repo + '/' + path;
-const fixturePr = { ...pr, number: 7, draft: false, state: 'open', html_url: 'https://github.com/' + repo + '/pull/7', issue_url: apiUrl('issues/7'), changed_files: 1 };
-const fixtureReview = {
-  user: { id: 55795965 },
-  author_association: 'CONTRIBUTOR',
-  issue_url: fixturePr.issue_url,
-  body: 'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready',
-};
+function api(path) {
+  return 'https://api.github.com/repos/' + repo + '/' + path;
+}
 
 function fixtureEnv(pullRequest) {
   const dir = mkdtempSync(join(tmpdir(), 'api-pr-event-'));
@@ -185,13 +199,106 @@ function routeFetch(routes) {
   };
 }
 
-function commitRoute(message = 'Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode') {
-  return jsonResponse({ commit: { message } });
+function commitsResponse(messages) {
+  return jsonResponse(messages.map(message => ({ commit: { message } })));
 }
 
-function openIssue() {
-  return jsonResponse({ state: 'open', milestone: {}, body: audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second' });
+function openIssue(extra = {}) {
+  return jsonResponse({ state: 'open', milestone: {}, body: audit + '\n- [ ] AC1 — first\n- [ ] AC2 — second', ...extra });
 }
+
+test('entry point validates a ready issue branch with a current trusted review', async () => {
+  const eventPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+  };
+  const logs = [];
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: line => logs.push(line) });
+    assert.match(logs.join('\n'), /Review reference checked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point rejects stale review evidence and keeps draft success distinct', async () => {
+  const readyPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(readyPr);
+  const staleReview = { ...review, body: review.body.replace(head, 'b'.repeat(40)) };
+  const routes = {
+    [api('pulls/7')]: jsonResponse(readyPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(staleReview),
+  };
+  try {
+    await assert.rejects(() => run({ env, fetchImpl: routeFetch(routes), log: () => {} }), /stale/);
+
+    const draft = { ...pr, draft: true, body: fullBody('pending').replace('AC1 passed on the fixture', 'AC1 blocked on a missing fixture') };
+    const draftEnv = fixtureEnv(draft);
+    const logs = [];
+    try {
+      await run({
+        env: draftEnv.env,
+        fetchImpl: routeFetch({
+          [api('pulls/7')]: jsonResponse(draft),
+          [api('issues/7')]: routes[api('issues/7')],
+          [api('pulls/7/commits?per_page=100&page=1')]: routes[api('pulls/7/commits?per_page=100&page=1')],
+        }),
+        log: line => logs.push(line),
+      });
+      assert.match(logs.join('\n'), /Draft metadata checked\. Not review evidence\./);
+    } finally {
+      rmSync(draftEnv.dir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point validates every pull request commit across pages', async () => {
+  const eventPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const valid = 'Valid commit\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode';
+  const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(Array.from({ length: 100 }, () => valid)),
+    [api('pulls/7/commits?per_page=100&page=2')]: commitsResponse(['Earlier commit without a trailer']),
+  };
+  try {
+    await assert.rejects(() => run({ env, fetchImpl: routeFetch(routes), log: () => {} }), /trailer|AI-Audit/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point validates all pages of a valid multi-page PR commit list', async () => {
+  const eventPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const valid = 'Valid commit\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode';
+  const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(Array.from({ length: 100 }, () => valid)),
+    [api('pulls/7/commits?per_page=100&page=2')]: commitsResponse([valid]),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+  };
+  const logs = [];
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: line => logs.push(line) });
+    assert.match(logs.join('\n'), /Review reference checked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('engineering evidence workflow keeps draft metadata distinct and runs untrusted code read-only', () => {
   const workflow = readFileSync('.github/workflows/engineering.yml', 'utf8');
@@ -206,68 +313,25 @@ test('engineering evidence workflow keeps draft metadata distinct and runs untru
   assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
 });
 
-test('entry point validates a ready issue branch with a current trusted review', async () => {
-  const eventPr = { ...fixturePr, body: fullBody(fixturePr.html_url + '#issuecomment-1234') };
-  const { dir, env } = fixtureEnv(eventPr);
-  const logs = [];
-  try {
-    await run({
-      env,
-      fetchImpl: routeFetch({
-        [apiUrl('pulls/7')]: jsonResponse(eventPr),
-        [apiUrl('issues/7')]: openIssue(),
-        [apiUrl('commits/' + head)]: commitRoute(),
-        [apiUrl('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
-        [apiUrl('issues/comments/1234')]: jsonResponse(fixtureReview),
-      }),
-      log: line => logs.push(line),
-    });
-    assert.match(logs.join('\n'), /Review reference checked/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('draft metadata feedback is separate from current review evidence', async () => {
-  const draftPr = { ...fixturePr, draft: true, body: fullBody('pending') };
-  const { dir, env } = fixtureEnv(draftPr);
-  const logs = [];
-  try {
-    await run({
-      env,
-      fetchImpl: routeFetch({
-        [apiUrl('pulls/7')]: jsonResponse(draftPr),
-        [apiUrl('issues/7')]: openIssue(),
-        [apiUrl('commits/' + head)]: commitRoute('Draft fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode'),
-      }),
-      log: line => logs.push(line),
-    });
-    assert.match(logs.join('\n'), /Draft metadata checked\. Not review evidence\./);
-    assert.doesNotMatch(logs.join('\n'), /Review reference checked/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('old draft events and changed revisions are rejected on an unchanged SHA', async () => {
-  const draftEvent = { ...fixturePr, draft: true, body: fullBody('pending') };
-  const liveReady = { ...fixturePr, draft: false, body: fullBody(fixturePr.html_url + '#issuecomment-1234') };
+  const draftEvent = { ...pr, draft: true, body: fullBody('pending') };
+  const liveReady = { ...pr, draft: false, body: fullBody(pr.html_url + '#issuecomment-1234') };
   const oldDraft = fixtureEnv(draftEvent);
   try {
     await assert.rejects(
-      () => run({ env: oldDraft.env, fetchImpl: routeFetch({ [apiUrl('pulls/7')]: jsonResponse(liveReady) }), log: () => {} }),
+      () => run({ env: oldDraft.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(liveReady) }), log: () => {} }),
       /draft state changed since this event/
     );
   } finally {
     rmSync(oldDraft.dir, { recursive: true, force: true });
   }
 
-  const readyEvent = { ...fixturePr, body: fullBody(fixturePr.html_url + '#issuecomment-1234') };
+  const readyEvent = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
   const liveDraft = { ...readyEvent, draft: true, body: fullBody('pending') };
   const newDraft = fixtureEnv(readyEvent);
   try {
     await assert.rejects(
-      () => run({ env: newDraft.env, fetchImpl: routeFetch({ [apiUrl('pulls/7')]: jsonResponse(liveDraft) }), log: () => {} }),
+      () => run({ env: newDraft.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(liveDraft) }), log: () => {} }),
       /draft state changed since this event/
     );
   } finally {
@@ -278,7 +342,7 @@ test('old draft events and changed revisions are rejected on an unchanged SHA', 
   const changed = fixtureEnv(readyEvent);
   try {
     await assert.rejects(
-      () => run({ env: changed.env, fetchImpl: routeFetch({ [apiUrl('pulls/7')]: jsonResponse(movedHead) }), log: () => {} }),
+      () => run({ env: changed.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(movedHead) }), log: () => {} }),
       /head changed since this event/
     );
   } finally {
@@ -289,7 +353,7 @@ test('old draft events and changed revisions are rejected on an unchanged SHA', 
   const baseChanged = fixtureEnv(readyEvent);
   try {
     await assert.rejects(
-      () => run({ env: baseChanged.env, fetchImpl: routeFetch({ [apiUrl('pulls/7')]: jsonResponse(movedBase) }), log: () => {} }),
+      () => run({ env: baseChanged.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(movedBase) }), log: () => {} }),
       /base changed since this event/
     );
   } finally {
@@ -298,22 +362,22 @@ test('old draft events and changed revisions are rejected on an unchanged SHA', 
 });
 
 test('withdrawn or deleted review evidence is refused on an unchanged SHA', async () => {
-  const eventPr = { ...fixturePr, body: fullBody(fixturePr.html_url + '#issuecomment-1234') };
+  const eventPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
   const { dir, env } = fixtureEnv(eventPr);
-  const withdrawn = { ...fixtureReview, body: fixtureReview.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
+  const withdrawn = { ...review, body: review.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
   const base = {
-    [apiUrl('pulls/7')]: jsonResponse(eventPr),
-    [apiUrl('issues/7')]: openIssue(),
-    [apiUrl('commits/' + head)]: commitRoute(),
-    [apiUrl('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
   };
   try {
     await assert.rejects(
-      () => run({ env, fetchImpl: routeFetch({ ...base, [apiUrl('issues/comments/1234')]: jsonResponse(withdrawn) }), log: () => {} }),
+      () => run({ env, fetchImpl: routeFetch({ ...base, [api('issues/comments/1234')]: jsonResponse(withdrawn) }), log: () => {} }),
       /Expected values|Verdict|Ready/i
     );
     await assert.rejects(
-      () => run({ env, fetchImpl: routeFetch({ ...base, [apiUrl('issues/comments/1234')]: errorResponse(404) }), log: () => {} }),
+      () => run({ env, fetchImpl: routeFetch({ ...base, [api('issues/comments/1234')]: errorResponse(404) }), log: () => {} }),
       /GitHub read failed: 404/
     );
   } finally {
@@ -322,17 +386,17 @@ test('withdrawn or deleted review evidence is refused on an unchanged SHA', asyn
 });
 
 test('superseded review evidence uses the current pull request body on an unchanged SHA', async () => {
-  const staleEvent = { ...fixturePr, body: fullBody(fixturePr.html_url + '#issuecomment-1234') };
-  const current = { ...fixturePr, body: fullBody(fixturePr.html_url + '#issuecomment-5678') };
+  const staleEvent = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const current = { ...pr, body: fullBody(pr.html_url + '#issuecomment-5678') };
   const { dir, env } = fixtureEnv(staleEvent);
-  const superseded = { ...fixtureReview, body: fixtureReview.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
+  const superseded = { ...review, body: review.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
   const routes = {
-    [apiUrl('pulls/7')]: jsonResponse(current),
-    [apiUrl('issues/7')]: openIssue(),
-    [apiUrl('commits/' + head)]: commitRoute(),
-    [apiUrl('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
-    [apiUrl('issues/comments/1234')]: jsonResponse(fixtureReview),
-    [apiUrl('issues/comments/5678')]: jsonResponse({ ...superseded, id: 5678 }),
+    [api('pulls/7')]: jsonResponse(current),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+    [api('issues/comments/5678')]: jsonResponse({ ...superseded, id: 5678 }),
   };
   try {
     await assert.rejects(
@@ -353,4 +417,143 @@ test('an untrusted account claiming Owner is refused on production', () => {
     body: 'Reviewer: Owner\nRevision: ' + head + '\nVerdict: Ready\nRelease: v0.1.0\nManifest: ' + manifestUrl + '\nCandidate: ' + head,
   };
   assert.throws(() => checkReview(claim, prodPr, 'critical', true), /trusted repository maintainer/);
+});
+
+function git(cwd, args) {
+  return spawnSync('git', args, { cwd, encoding: 'utf8' });
+}
+
+function gitOk(cwd, args) {
+  const result = git(cwd, args);
+  assert.equal(result.status, 0, 'git ' + args.join(' ') + ' failed: ' + result.stderr);
+  return result.stdout.trim();
+}
+
+const hookSource = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.githooks', 'pre-push');
+
+function hookSandbox() {
+  const root = mkdtempSync(join(tmpdir(), 'api-pre-push-'));
+  const origin = join(root, 'origin.git');
+  const work = join(root, 'repo');
+  gitOk(root, ['init', '--bare', origin]);
+  gitOk(root, ['init', work]);
+  gitOk(work, ['symbolic-ref', 'HEAD', 'refs/heads/dev']);
+  gitOk(work, ['config', 'user.name', 'Fixture Author']);
+  gitOk(work, ['config', 'user.email', 'fixture@example.invalid']);
+  gitOk(work, ['commit', '--allow-empty', '-m', 'Initial dev']);
+  gitOk(work, ['remote', 'add', 'origin', origin]);
+  gitOk(work, ['push', 'origin', 'dev']);
+  gitOk(work, ['fetch', 'origin']);
+  copyFileSync(hookSource, join(work, '.git', 'hooks', 'pre-push'));
+  chmodSync(join(work, '.git', 'hooks', 'pre-push'), 0o755);
+  return { root, work, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+test('local pre-push guard accepts a valid issue branch and rejects unsafe pushes', () => {
+  const sb = hookSandbox();
+  try {
+    const { work } = sb;
+    gitOk(work, ['checkout', '-b', 'chore/56-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Valid bounded change\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']);
+    const accepted = git(work, ['push', 'origin', 'chore/56-example']);
+    assert.equal(accepted.status, 0, accepted.stderr);
+
+    for (const target of ['dev', 'test', 'main']) {
+      const blocked = git(work, ['push', 'origin', 'HEAD:refs/heads/' + target]);
+      assert.notEqual(blocked.status, 0, target);
+      assert.match(blocked.stderr, /use a reviewed pull request/);
+    }
+
+    gitOk(work, ['checkout', '-b', 'feature/7-Bad', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Bad branch\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']);
+    const badName = git(work, ['push', 'origin', 'feature/7-Bad']);
+    assert.notEqual(badName.status, 0);
+    assert.match(badName.stderr, /expected type\/123-description/);
+
+    gitOk(work, ['checkout', '-b', 'chore/57-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Missing agent\n\nAI-Audit: ' + audit]);
+    const noAgent = git(work, ['push', 'origin', 'chore/57-example']);
+    assert.notEqual(noAgent.status, 0);
+    assert.match(noAgent.stderr, /missing or duplicate AI-Agent trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/58-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Duplicate agent\n\nAI-Audit: ' + audit + '\nAI-Agent: One\nAI-Agent: Two']);
+    const duplicateAgent = git(work, ['push', 'origin', 'chore/58-example']);
+    assert.notEqual(duplicateAgent.status, 0);
+    assert.match(duplicateAgent.stderr, /missing or duplicate AI-Agent trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/59-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Bad audit\n\nAI-Audit: AI-2026-0037x\nAI-Agent: OpenCode']);
+    const badAudit = git(work, ['push', 'origin', 'chore/59-example']);
+    assert.notEqual(badAudit.status, 0);
+    assert.match(badAudit.stderr, /missing or invalid audit ID/);
+
+    gitOk(work, ['checkout', '-b', 'chore/60-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Lowercase trailers\n\nai-audit: ' + audit + '\nai-agent: OpenCode']);
+    const lowercase = git(work, ['push', 'origin', 'chore/60-example']);
+    assert.notEqual(lowercase.status, 0);
+    assert.match(lowercase.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/61-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Continuation line\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\n  continued line']);
+    const continuation = git(work, ['push', 'origin', 'chore/61-example']);
+    assert.notEqual(continuation.status, 0);
+    assert.match(continuation.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/63-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case audit\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const mixedAudit = git(work, ['push', 'origin', 'chore/63-example']);
+    assert.notEqual(mixedAudit.status, 0);
+    assert.match(mixedAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/64-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case agent\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other']);
+    const mixedAgent = git(work, ['push', 'origin', 'chore/64-example']);
+    assert.notEqual(mixedAgent.status, 0);
+    assert.match(mixedAgent.stderr, /missing or duplicate AI-Agent trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/65-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Trailing prose in final block\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nSigned-off-by: B\nTrailing prose in final block.']);
+    const trailingProse = git(work, ['push', 'origin', 'chore/65-example']);
+    assert.notEqual(trailingProse.status, 0);
+    assert.match(trailingProse.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/66-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'No space after colon\n\nAI-Audit: ' + audit + '\nAI-Agent:OpenCode']);
+    const noSpace = git(work, ['push', 'origin', 'chore/66-example']);
+    assert.notEqual(noSpace.status, 0);
+    assert.match(noSpace.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/67-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Missing audit\n\nAI-Agent: OpenCode']);
+    const noAudit = git(work, ['push', 'origin', 'chore/67-example']);
+    assert.notEqual(noAudit.status, 0);
+    assert.match(noAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/68-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Duplicate audit\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const duplicateAudit = git(work, ['push', 'origin', 'chore/68-example']);
+    assert.notEqual(duplicateAudit.status, 0);
+    assert.match(duplicateAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
+    assert.notEqual(deletion.status, 0);
+    assert.match(deletion.stderr, /delete merged branches through GitHub/);
+
+    const mismatch = git(work, ['push', 'origin', 'HEAD:refs/heads/chore/70-example']);
+    assert.notEqual(mismatch.status, 0);
+    assert.match(mismatch.stderr, /push only the current issue branch/);
+
+    gitOk(work, ['checkout', '-b', 'chore/62-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'First revision\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']);
+    const first = git(work, ['push', 'origin', 'chore/62-example']);
+    assert.equal(first.status, 0, first.stderr);
+    gitOk(work, ['reset', '--hard', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Replacement revision\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']);
+    const rewrite = git(work, ['push', '--force', 'origin', 'chore/62-example']);
+    assert.notEqual(rewrite.status, 0);
+    assert.match(rewrite.stderr, /non-fast-forward update/);
+  } finally {
+    sb.cleanup();
+  }
 });

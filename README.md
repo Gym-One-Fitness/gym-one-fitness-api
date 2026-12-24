@@ -39,7 +39,7 @@ Run `./deploy/local/smoke.sh` with Docker, OpenSSL and curl for the [disposable 
 
 ### Clean build and checks
 
-Install the SDK pinned in [global.json](global.json) and run these commands from the repository root. Restore needs NuGet access. The tests run without a database.
+Install the SDK pinned in [global.json](global.json) and run these commands from the repository root. Restore needs NuGet access. Unit, architecture and functional tests run without a database; integration tests use Testcontainers to start a disposable PostgreSQL 18.6 container and need Docker.
 
 ```sh
 dotnet restore
@@ -49,6 +49,14 @@ dotnet test --no-build
 ```
 
 The [development guide](docs/development.md#foundation-checks) describes the xUnit and ArchUnitNET checks. [Directory.Build.props](Directory.Build.props) enables nullable checks and warnings as errors. [Directory.Packages.props](Directory.Packages.props) pins direct dependencies.
+
+### Users persistence foundation
+
+[API #5](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/5) adds the [Users module](src/Modules/GymOneFitness.Users) owning the `users` schema in the business database. The reviewed migration ID is `20261224153415_InitialCreate`; it creates `users.users` with `id`, `issuer`, `subject`, `status`, `created_at`, `updated_at` and `version`, a unique `(issuer, subject)` mapping and its own `users.__ef_migrations_history` table. The API and worker hosts compose the module. Hosts never migrate or seed automatically on startup.
+
+`IUsersSeeder.SeedFictionalUserAsync(issuer)` requires the configured `Auth__Issuer` value. It inserts the fictional account `01a27100-0000-7000-8000-000000000001` mapped to that issuer and subject `fictional-foundation-user`; it rejects missing, relative, non-HTTP(S), whitespace, control-character, user-info, query or fragment values. The old placeholder issuer is not a default. Repeating the call with the same `(issuer, subject)` preserves the existing record without duplicates; changing the configured issuer for the same account fails the primary-key constraint instead of creating or overwriting another mapping. Sign-in credentials, MFA and sessions remain in the separate `gym_one_identity` database.
+
+[UsersPersistenceTests](tests/Integration/GymOneFitness.IntegrationTests/UsersPersistenceTests.cs) uses Testcontainers PostgreSQL 18.6 to verify clean installation, repeated migration and seed execution, the unique mapping and failed-write rollback. These integration tests require Docker.
 
 ### Run locally
 
@@ -76,7 +84,7 @@ Supply a PostgreSQL connection string to each process through its own runtime se
 
 Leave a setting unset to start without the dependency. A malformed connection string or one missing the host or database fails startup. Restart after changing configuration. An already configured store can recover without a process restart. Readiness currently verifies database connectivity only.
 
-[API #9](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/9) adds the shared failure, logging and audit foundation. `GymOneFitness.Presentation` maps expected exceptions and unknown routes to RFC 9457 Problem Details with a stable `code` and `traceId`; unexpected failures return a safe message without exception details or stack traces. The API, identity and worker hosts write single-line JSON logs with trace scopes to stdout and omit exception messages and sensitive values. `IAuditTrail` keeps append-only, hash-chained security events with restricted reads for an authorised administrator holding `audit.read`; persistence follows in API #5. No hosted logging provider is required.
+[API #9](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/9) adds the shared failure, logging and audit foundation. `GymOneFitness.Presentation` maps expected exceptions and unknown routes to RFC 9457 Problem Details with a stable `code` and `traceId`; unexpected failures return a safe message without exception details or stack traces. The API, identity and worker hosts write single-line JSON logs with trace scopes to stdout and omit exception messages and sensitive values. `IAuditTrail` keeps append-only, hash-chained security events with restricted reads for an authorised administrator holding `audit.read`; its current store remains in-memory pending a later audit persistence migration. No hosted logging provider is required.
 
 ## Planned implementation
 
