@@ -2,6 +2,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../BuildingBlocks/GymOneFitness.Infrastructure/GymOneFitness.Infrastructure.csproj" />
+    <ProjectReference Include="../../BuildingBlocks/GymOneFitness.Presentation/GymOneFitness.Presentation.csproj" />
     <ProjectReference Include="../../Modules/GymOneFitness.Facilities/GymOneFitness.Facilities.csproj" />
   </ItemGroup>
 </Project>

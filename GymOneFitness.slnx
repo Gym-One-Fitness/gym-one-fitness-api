@@ -2,6 +2,7 @@
   <Folder Name="/src/" />
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/GymOneFitness.Infrastructure/GymOneFitness.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/GymOneFitness.Presentation/GymOneFitness.Presentation.csproj" />
   </Folder>
   <Folder Name="/src/Hosts/">
     <Project Path="src/Hosts/GymOneFitness.Api/GymOneFitness.Api.csproj" />
