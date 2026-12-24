@@ -24,7 +24,7 @@ PostgreSQL initialises the [local databases and roles](deploy/local/init.sql) on
 | `identity` | http://127.0.0.1:5101/health/ready | `gym_one_identity` · `gym_identity` |
 | `worker` | http://127.0.0.1:5102/health/ready | `gym_one_fitness` · `gym_worker` |
 
-If a port is occupied, copy [.env.example](.env.example) to `.env` and change the port. The example time zone is fictional configuration. Keep all credentials out of both files.
+If a port is occupied, copy [.env.example](.env.example) to `.env` and change the port. When changing `IDENTITY_PORT`, also set `IDENTITY_ISSUER` to the matching origin so discovery and token issuers stay aligned. The example time zone is fictional configuration. Keep all credentials out of both files.
 
 The [setup script](deploy/local/init-secrets.sh) generates five random credentials in the ignored, owner-only `.local/secrets` directory: the PostgreSQL bootstrap password, the three host database passfiles and the local identity web client secret. Compose mounts the bootstrap password only into PostgreSQL. Each host receives only its own credentials. The files are readable by the containers’ non-root users, so keep the parent directory private. Rerunning setup preserves a complete set, adds a missing web client secret to an older four-file set and rejects a partial set. Keep the files with the volume. If they are lost, restore them or reset the disposable environment.
 
