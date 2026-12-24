@@ -4,8 +4,6 @@ public static class FictionalUserSeed
 {
     public static readonly Guid AccountId = Guid.Parse("01a27100-0000-7000-8000-000000000001");
 
-    public const string Issuer = "https://identity.gymonefitness.example";
-
     public const string Subject = "fictional-foundation-user";
 }
 
@@ -18,5 +16,5 @@ public static class UserStatus
 
 public interface IUsersSeeder
 {
-    Task SeedFictionalUserAsync(CancellationToken cancellationToken = default);
+    Task SeedFictionalUserAsync(string issuer, CancellationToken cancellationToken = default);
 }

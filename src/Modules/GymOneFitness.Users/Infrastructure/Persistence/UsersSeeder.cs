@@ -7,13 +7,14 @@ internal sealed class UsersSeeder(UsersDbContext dbContext) : IUsersSeeder
 {
     internal static readonly DateTimeOffset SeedTimestamp = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
 
-    public async Task SeedFictionalUserAsync(CancellationToken cancellationToken = default)
+    public async Task SeedFictionalUserAsync(string issuer, CancellationToken cancellationToken = default)
     {
+        var validatedIssuer = ValidateIssuer(issuer);
         await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO users.users (id, issuer, subject, status, created_at, updated_at, version)
             VALUES (
                 {FictionalUserSeed.AccountId},
-                {FictionalUserSeed.Issuer},
+                {validatedIssuer},
                 {FictionalUserSeed.Subject},
                 {UserStatus.Active},
                 {SeedTimestamp},
@@ -21,5 +22,24 @@ internal sealed class UsersSeeder(UsersDbContext dbContext) : IUsersSeeder
                 1)
             ON CONFLICT (issuer, subject) DO NOTHING
             """, cancellationToken);
+    }
+
+    internal static string ValidateIssuer(string issuer)
+    {
+        if (string.IsNullOrWhiteSpace(issuer)
+            || !string.Equals(issuer, issuer.Trim(), StringComparison.Ordinal)
+            || !Uri.TryCreate(issuer, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrEmpty(uri.Host)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new ArgumentException(
+                "The configured issuer must be an absolute HTTP or HTTPS URI without surrounding whitespace, user info, query or fragment.",
+                nameof(issuer));
+        }
+
+        return issuer;
     }
 }
