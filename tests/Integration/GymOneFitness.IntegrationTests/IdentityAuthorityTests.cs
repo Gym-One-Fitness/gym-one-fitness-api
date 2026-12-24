@@ -347,7 +347,13 @@ public sealed partial class IdentityAuthorityTests(IdentityServerPostgresFixture
     public async Task LogsAndResponsesDoNotExposeSecretsCodesOrTokensAndSigningKeyIsEphemeral()
     {
         await using var scenario = await IdentityScenario.CreateAsync(fixture);
-        var (client, tokens) = await SignInWithRefreshAsync(scenario, ClientType.Web);
+        using var client = scenario.CreateNewClient();
+        var pkce = Pkce.Create();
+        var code = await scenario.AuthorizeAndLoginAsync(
+            ClientType.Web, "openid gym.api offline_access", pkce.Challenge, client);
+        var tokens = await scenario.ExchangeCodeAsync(ClientType.Web, code, pkce.Verifier, http: client);
+        Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
+        Assert.NotNull(tokens.RefreshToken);
         var rotated = await scenario.RefreshTokenAsync(
             ClientType.Web, tokens.RefreshToken!, http: client);
         Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
@@ -360,13 +366,30 @@ public sealed partial class IdentityAuthorityTests(IdentityServerPostgresFixture
         Assert.NotEqual(HttpStatusCode.OK, rejected.StatusCode);
         Assert.DoesNotContain(wrongSecret, rejected.RawBody, StringComparison.Ordinal);
 
-        var logs = string.Join('\n', scenario.Host.CapturedLogs);
+        var logs = scenario.Host.EmittedLogs;
         Assert.NotEmpty(logs);
-        Assert.Contains("connect/token", logs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(logs.Split('\n', StringSplitOptions.RemoveEmptyEntries), line =>
+        {
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            var message = root.GetProperty("message").GetString() ?? string.Empty;
+            var details = root.TryGetProperty("fields", out var fields)
+                && fields.TryGetProperty("@Details", out var detailValue)
+                ? detailValue.GetString() ?? string.Empty
+                : string.Empty;
+            return message.Contains("\"AuthorizationCode\": \"[REDACTED]\"", StringComparison.Ordinal)
+                && message.Contains("\"code\": \"[REDACTED]\"", StringComparison.Ordinal)
+                && message.Contains("\"code_verifier\": \"[REDACTED]\"", StringComparison.Ordinal)
+                && details.Contains("\"code_verifier\": \"[REDACTED]\"", StringComparison.Ordinal);
+        });
+        Assert.DoesNotContain("****", logs, StringComparison.Ordinal);
         foreach (var secret in new[]
                  {
                      IdentityScenario.SeedPassword,
                      scenario.Settings.WebClientSecret,
+                     code,
+                     pkce.Verifier,
+                     pkce.Challenge,
                      tokens.AccessToken!,
                      tokens.IdentityToken!,
                      tokens.RefreshToken!,
@@ -380,6 +403,42 @@ public sealed partial class IdentityAuthorityTests(IdentityServerPostgresFixture
         var environment = scenario.Host.Factory.Services.GetRequiredService<IHostEnvironment>();
         Assert.False(File.Exists(Path.Combine(environment.ContentRootPath, "tempkey.jwk")));
         Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "tempkey.jwk")));
+    }
+
+    [Fact]
+    public async Task DevelopmentHttpSignInCookiesAreBrowserCompatibleAndCompleteTheCodeFlow()
+    {
+        await using var scenario = await IdentityScenario.CreateAsync(fixture);
+        using var client = scenario.CreateNewClient();
+        var pkce = Pkce.Create();
+        var login = await scenario.BeginLoginAsync(
+            ClientType.Web, "openid gym.api offline_access", pkce.Challenge, client);
+        var submitted = await scenario.SubmitLoginAsync(
+            login, IdentitySeeder.Subject, IdentityScenario.SeedPassword, http: client);
+        Assert.Equal(HttpStatusCode.Found, submitted.Response.StatusCode);
+
+        Assert.True(submitted.Response.Headers.TryGetValues("Set-Cookie", out var setCookie));
+        var cookies = setCookie.ToArray();
+        Assert.NotEmpty(cookies);
+        foreach (var cookie in cookies)
+        {
+            if (cookie.Contains("samesite=none", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.Contains("; secure", cookie, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        var identityCookie = Assert.Single(cookies, cookie =>
+            cookie.StartsWith(".AspNetCore.Identity.Application=", StringComparison.Ordinal));
+        Assert.Contains("samesite=lax", identityCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", identityCookie, StringComparison.OrdinalIgnoreCase);
+
+        var returnUrl = submitted.Response.Headers.Location!.ToString();
+        using var callback = await client.GetAsync(returnUrl);
+        Assert.True(callback.StatusCode is HttpStatusCode.Found or HttpStatusCode.SeeOther);
+        var callbackLocation = callback.Headers.Location!.ToString();
+        Assert.StartsWith(scenario.RedirectUri(ClientType.Web), callbackLocation, StringComparison.Ordinal);
+        Assert.Contains("code=", callbackLocation, StringComparison.Ordinal);
     }
 
     private async Task AssertConfigurationFailureAsync(

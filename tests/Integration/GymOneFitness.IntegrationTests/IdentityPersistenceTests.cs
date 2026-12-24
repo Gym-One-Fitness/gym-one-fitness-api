@@ -3,6 +3,7 @@ using GymOneFitness.IdentityServer;
 using GymOneFitness.IdentityServer.Configuration;
 using GymOneFitness.IdentityServer.Data;
 using GymOneFitness.IdentityServer.Identity;
+using GymOneFitness.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -286,6 +287,8 @@ internal sealed class IdentityServerTestSettings
 
 internal sealed class IdentityTestHost : IAsyncDisposable
 {
+    private readonly StringWriter emittedLogs = new();
+
     public IdentityTestHost(IdentityServerPostgresFixture fixture, IdentityServerTestSettings settings)
     {
         Clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
@@ -313,7 +316,8 @@ internal sealed class IdentityTestHost : IAsyncDisposable
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(Clock);
-                services.AddSingleton<ILoggerProvider>(new CapturingLoggerProvider(CapturedLogs));
+                services.AddSingleton<ILoggerProvider>(
+                    new RedactedStructuredConsoleLoggerProvider(emittedLogs, Clock));
             });
             if (settings.Environment == "Production")
             {
@@ -328,7 +332,7 @@ internal sealed class IdentityTestHost : IAsyncDisposable
 
     public TestTimeProvider Clock { get; }
 
-    public System.Collections.Concurrent.ConcurrentQueue<string> CapturedLogs { get; } = new();
+    public string EmittedLogs => emittedLogs.ToString();
 
     public WebApplicationFactory<Program> Factory { get; }
 
@@ -345,32 +349,4 @@ internal sealed class TestTimeProvider(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => current;
 
     public void Advance(TimeSpan duration) => current = current.Add(duration);
-}
-
-internal sealed class CapturingLoggerProvider(
-    System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILoggerProvider
-{
-    public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, logs);
-
-    public void Dispose()
-    {
-    }
-
-    private sealed class CapturingLogger(
-        string category, System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            if (IsEnabled(logLevel))
-            {
-                logs.Enqueue($"{logLevel} {category} {formatter(state, exception)}");
-            }
-        }
-    }
 }

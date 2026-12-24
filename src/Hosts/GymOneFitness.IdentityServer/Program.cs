@@ -9,7 +9,9 @@ using GymOneFitness.IdentityServer.Data;
 using GymOneFitness.IdentityServer.Identity;
 using GymOneFitness.Infrastructure;
 using GymOneFitness.Presentation;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,6 +24,7 @@ public sealed class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var secureCookies = !builder.Environment.IsDevelopment();
         var webClientSecretFile = builder.Configuration["Auth:WebClientSecretFile"];
         if (!string.IsNullOrWhiteSpace(webClientSecretFile))
         {
@@ -69,6 +72,8 @@ public sealed class Program
         {
             options.KeyManagement.Enabled = false;
             options.PersistentGrants.DeleteOneTimeOnlyRefreshTokensOnUse = false;
+            options.Authentication.CookieSameSiteMode = secureCookies ? SameSiteMode.None : SameSiteMode.Lax;
+            options.Authentication.CheckSessionCookieSameSiteMode = secureCookies ? SameSiteMode.None : SameSiteMode.Lax;
             options.UserInteraction.LoginUrl = AccountEndpoints.LoginPath;
             options.UserInteraction.LogoutUrl = AccountEndpoints.LogoutPath;
             options.UserInteraction.ErrorUrl = AccountEndpoints.ErrorPath;
@@ -114,6 +119,14 @@ public sealed class Program
                 }
             };
         });
+        Action<CookieAuthenticationOptions> identityCookie = options =>
+        {
+            options.Cookie.SameSite = secureCookies ? SameSiteMode.None : SameSiteMode.Lax;
+            options.Cookie.SecurePolicy = secureCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+            options.Cookie.HttpOnly = true;
+        };
+        builder.Services.ConfigureApplicationCookie(identityCookie);
+        builder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, identityCookie);
         builder.Services.AddOptions<IdentityServerOptions>()
             .Configure<IOptions<IdentityAuthorityOptions>>((options, authority) =>
             {

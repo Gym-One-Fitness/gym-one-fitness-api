@@ -42,6 +42,7 @@ services:
     secrets: [identity.pgpass, identity-web-client-secret]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Auth__Issuer: ${IDENTITY_ISSUER:-http://localhost:5101}
       ConnectionStrings__Identity: Host=postgres;Database=gym_one_identity;Username=gym_identity;Passfile=/run/secrets/identity.pgpass
       Auth__WebClientSecretFile: /run/secrets/identity-web-client-secret
 
