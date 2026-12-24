@@ -76,6 +76,8 @@ Supply a PostgreSQL connection string to each process through its own runtime se
 
 Leave a setting unset to start without the dependency. A malformed connection string or one missing the host or database fails startup. Restart after changing configuration. An already configured store can recover without a process restart. Readiness currently verifies database connectivity only.
 
+[API #9](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/9) adds the shared failure, logging and audit foundation. `GymOneFitness.Presentation` maps expected exceptions and unknown routes to RFC 9457 Problem Details with a stable `code` and `traceId`; unexpected failures return a safe message without exception details or stack traces. The API, identity and worker hosts write single-line JSON logs with trace scopes to stdout and omit exception messages and sensitive values. `IAuditTrail` keeps append-only, hash-chained security events with restricted reads for an authorised administrator holding `audit.read`; persistence follows in API #5. No hosted logging provider is required.
+
 ## Planned implementation
 
 - Build the API in C# with ASP.NET Core. Use Duende IdentityServer for sign-in and token issuance.

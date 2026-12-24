@@ -16,6 +16,8 @@ Use stable entry IDs for queued workouts and recheck ownership on reconnect. A r
 
 Return RFC 9457 Problem Details as `application/problem+json`. Map expected domain failures to stable codes. Log unexpected exceptions privately with the trace ID and return a safe message. Clients use the code for accessible, localised copy.
 
+The foundation middleware lives in `GymOneFitness.Presentation`. Call `AddApiProblemDetails` and `UseApiProblemDetails` from each HTTP host. Problem responses include `type`, `title`, `status`, `detail`, `code`, `instance` and `traceId`; they never include exception messages or stack traces. Throw `InvalidRequestException` (400 `INVALID_REQUEST`), `ValidationException` (422 `VALIDATION_FAILED`), `AuthenticationRequiredException` (401 `AUTHENTICATION_REQUIRED` with a Bearer challenge), `AccessDeniedException` (403 `ACCOUNT_ACCESS_DENIED`), `ResourceNotFoundException` (404 `RESOURCE_NOT_FOUND`) or `ConflictException` (409, with an optional stable code such as `BOOKING_SESSION_FULL`) from handlers. Unknown routes and disallowed methods use the same format.
+
 | Status | Use |
 | --- | --- |
 | 400 | Malformed request or invalid field format |
