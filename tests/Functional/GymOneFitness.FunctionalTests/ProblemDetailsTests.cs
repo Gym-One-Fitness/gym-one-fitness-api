@@ -107,7 +107,7 @@ public sealed class ProblemDetailsTests
     }
 
     [Fact]
-    public async Task ApiAndWorkerHostsReturnProblemDetailsForUnknownRoutes()
+    public async Task ApiWorkerAndIdentityHostsReturnProblemDetailsForUnknownRoutes()
     {
         await using var apiFactory = new WebApplicationFactory<Api.Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) =>
@@ -138,6 +138,15 @@ public sealed class ProblemDetailsTests
         using var workerDocument = JsonDocument.Parse(await workerResponse.Content.ReadAsStringAsync());
         Assert.Equal("RESOURCE_NOT_FOUND", workerDocument.RootElement.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(workerDocument.RootElement.GetProperty("traceId").GetString()));
+
+        await using var identityFactory = new WebApplicationFactory<IdentityServer.Program>();
+        using var identityClient = identityFactory.CreateClient();
+        using var identityResponse = await identityClient.GetAsync("/missing-identity-route");
+        Assert.Equal(HttpStatusCode.NotFound, identityResponse.StatusCode);
+        Assert.Equal("application/problem+json", identityResponse.Content.Headers.ContentType?.MediaType);
+        using var identityDocument = JsonDocument.Parse(await identityResponse.Content.ReadAsStringAsync());
+        Assert.Equal("RESOURCE_NOT_FOUND", identityDocument.RootElement.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(identityDocument.RootElement.GetProperty("traceId").GetString()));
     }
 
     private static void AssertProblem(

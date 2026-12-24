@@ -18,6 +18,12 @@ public sealed class RedactionAndAuditTests
     [InlineData("HealthValue", true)]
     [InlineData("MessageContent", true)]
     [InlineData("payload", true)]
+    [InlineData("ApiKey", true)]
+    [InlineData("RecoveryCode", true)]
+    [InlineData("Otp", true)]
+    [InlineData("Pin", true)]
+    [InlineData("Passcode", true)]
+    [InlineData("SessionId", true)]
     [InlineData("AccountId", false)]
     [InlineData("StatusCode", false)]
     [InlineData("Path", false)]
@@ -50,6 +56,29 @@ public sealed class RedactionAndAuditTests
         Assert.DoesNotContain(jwt, redacted);
         Assert.Contains(SensitiveDataRedactor.Redacted, redacted);
         Assert.DoesNotContain(SensitiveDataRedactor.Redacted, SensitiveDataRedactor.Redact("Account loaded"));
+    }
+
+    [Fact]
+    public void RedactsQuotedCredentialsRecoveryCodesApiKeysAndSessionValues()
+    {
+        const string quoted = "token = \"fictional quoted spaced token\"";
+        Assert.Equal("token = \"[REDACTED]\"", SensitiveDataRedactor.Redact(quoted));
+        Assert.Equal("Approved token=[REDACTED]", SensitiveDataRedactor.Redact("Approved token=ABC-123, private note"));
+
+        var values = $"""
+            Cookie: .AspNetCore.Session=fictional-session-secret
+            recovery_code=ABCD-EFGH-1234&otp=123456&pin=4321&passcode=9999&session_id=sess-123
+            api_key="fictional-api-key"&client_secret=fictional-client-secret
+            """;
+        var redacted = SensitiveDataRedactor.Redact(values);
+        foreach (var raw in new[]
+                 {
+                     "fictional-session-secret", "ABCD-EFGH-1234", "123456", "4321", "9999", "sess-123",
+                     "fictional-api-key", "fictional-client-secret"
+                 })
+        {
+            Assert.DoesNotContain(raw, redacted);
+        }
     }
 
     [Fact]
@@ -109,6 +138,53 @@ public sealed class RedactionAndAuditTests
         Assert.DoesNotContain("180/120", output);
         Assert.DoesNotContain("fictional-bearer-token", output);
         Assert.DoesNotContain("fictional-query-token", output);
+    }
+
+    [Fact]
+    public void StructuredSensitiveValuesWithSeparatorsAreFullyRedactedFromMessageAndFields()
+    {
+        var writer = new StringWriter();
+        using var factory = LoggerFactory.Create(builder =>
+            builder.SetMinimumLevel(LogLevel.Trace)
+                .AddRedactedStructuredLogging(writer, new FixedTimeProvider(FixedNow)));
+        var logger = factory.CreateLogger("GymOneFitness.Api");
+
+        logger.LogInformation(
+            "Request body: {Body}",
+            "{\"note\":\"private body note\",\"second\":\"private second field\"}");
+        logger.LogInformation("Health: {HealthValue}", "120/80, resting, private note");
+        logger.LogInformation("Using {ApiKey} for provider", "fictional-apikey-value");
+        logger.LogInformation("Issued {RecoveryCode} to member", "ABCD-EFGH-1234");
+        logger.LogInformation("Session {SessionId} with passcode {Passcode} and pin {Pin}",
+            "session-id-123", "passcode-456", "7890");
+
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(5, lines.Length);
+        foreach (var line in lines)
+        {
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            foreach (var field in root.GetProperty("fields").EnumerateObject())
+            {
+                Assert.Equal(SensitiveDataRedactor.Redacted, field.Value.GetString());
+            }
+
+            Assert.DoesNotContain("private body note", line);
+            Assert.DoesNotContain("private second field", line);
+            Assert.DoesNotContain("120/80", line);
+            Assert.DoesNotContain("resting, private note", line);
+            Assert.DoesNotContain("fictional-apikey-value", line);
+            Assert.DoesNotContain("ABCD-EFGH-1234", line);
+            Assert.DoesNotContain("session-id-123", line);
+            Assert.DoesNotContain("passcode-456", line);
+            Assert.DoesNotContain("7890", line);
+        }
+
+        using var firstLine = JsonDocument.Parse(lines[0]);
+        Assert.Equal("Request body: [REDACTED]", firstLine.RootElement.GetProperty("message").GetString());
+        Assert.Equal(SensitiveDataRedactor.Redacted, firstLine.RootElement.GetProperty("fields").GetProperty("Body").GetString());
+        using var healthLine = JsonDocument.Parse(lines[1]);
+        Assert.Equal("Health: [REDACTED]", healthLine.RootElement.GetProperty("message").GetString());
     }
 
     [Fact]

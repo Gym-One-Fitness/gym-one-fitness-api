@@ -8,7 +8,7 @@ public static partial class SensitiveDataRedactor
     public const string Redacted = "[REDACTED]";
 
     private const string SensitiveKeys =
-        "authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|secret|client[_-]?secret|api[_-]?key|credential|qr(?:[_-]?code)?|health(?:[_-]?(?:data|value|record))?|message(?:[_-]?content)?|content|body|payload";
+        "authorization|cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|jwt|password|passwd|passcode|client[_-]?secret|secret|api[_-]?key|credential|recovery(?:[_-]?code)?|otp|pin(?:[_-]?code)?|session(?:[_-]?id)?|qr(?:[_-]?code)?|health(?:[_-]?(?:data|value|record))?|message(?:[_-]?content)?|medical(?:[_-]?(?:data|value|record))?|content|body|payload|reason";
 
     private static readonly string[] SensitiveKeyFragments =
     [
@@ -17,8 +17,14 @@ public static partial class SensitiveDataRedactor
         "credential",
         "password",
         "passwd",
+        "passcode",
         "secret",
         "token",
+        "jwt",
+        "recovery",
+        "otp",
+        "session",
+        "apikey",
         "qr",
         "health",
         "medical",
@@ -28,7 +34,7 @@ public static partial class SensitiveDataRedactor
         "reason"
     ];
 
-    private static readonly string[] SensitiveExactKeys = ["content"];
+    private static readonly string[] SensitiveExactKeys = ["content", "pin", "pincode"];
 
     public static bool IsSensitiveKey(string? key)
     {
@@ -41,6 +47,7 @@ public static partial class SensitiveDataRedactor
             .Replace("-", "", StringComparison.Ordinal)
             .ToLowerInvariant();
         return SensitiveExactKeys.Contains(normalized)
+            || normalized.EndsWith("pin", StringComparison.Ordinal)
             || SensitiveKeyFragments.Any(normalized.Contains);
     }
 
@@ -53,22 +60,19 @@ public static partial class SensitiveDataRedactor
 
         var redacted = BearerPattern().Replace(value, $"Bearer {Redacted}");
         redacted = JwtPattern().Replace(redacted, Redacted);
-        redacted = QuotedValuePattern().Replace(redacted, match =>
-            match.Groups["prefix"].Value + Redacted + match.Groups["endQuote"].Value);
-        return UnquotedValuePattern().Replace(redacted, match =>
-            match.Groups["prefix"].Value + Redacted);
+        return ValuePattern().Replace(redacted, ReplaceValue);
     }
 
     public static string Redact(string? value, IEnumerable<string> rawValues)
     {
-        var redacted = Redact(value);
-        foreach (var raw in rawValues.Where(item => !string.IsNullOrEmpty(item))
+        var redacted = value;
+        foreach (var raw in rawValues.Where(item => !string.IsNullOrWhiteSpace(item))
                      .OrderByDescending(item => item.Length))
         {
-            redacted = redacted.Replace(raw, Redacted, StringComparison.Ordinal);
+            redacted = redacted?.Replace(raw, Redacted, StringComparison.Ordinal);
         }
 
-        return redacted;
+        return Redact(redacted);
     }
 
     public static object? RedactValue(object? value) => value switch
@@ -79,6 +83,22 @@ public static partial class SensitiveDataRedactor
         _ => Redact(Convert.ToString(value, CultureInfo.InvariantCulture))
     };
 
+    private static string ReplaceValue(Match match)
+    {
+        var prefix = match.Groups["prefix"].Value;
+        if (match.Groups["double"].Success)
+        {
+            return prefix + "\"" + Redacted + "\"";
+        }
+
+        if (match.Groups["single"].Success)
+        {
+            return prefix + "'" + Redacted + "'";
+        }
+
+        return match.Groups["plain"].Success ? prefix + Redacted : match.Value;
+    }
+
     [GeneratedRegex(@"\bBearer\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase)]
     private static partial Regex BearerPattern();
 
@@ -86,10 +106,6 @@ public static partial class SensitiveDataRedactor
     private static partial Regex JwtPattern();
 
     [GeneratedRegex(
-        "(?i)(?<prefix>[\"']?(?:" + SensitiveKeys + ")[\"']?\\s*[:=]\\s*(?<quote>[\"']))(?<value>[^\"'\\r\\n]*)(?<endQuote>\\k<quote>)")]
-    private static partial Regex QuotedValuePattern();
-
-    [GeneratedRegex(
-        "(?i)(?<prefix>[\"']?(?:" + SensitiveKeys + ")[\"']?\\s*[:=]\\s*)(?![\"'])(?<value>[^\\r\\n&,;}\\]]+)")]
-    private static partial Regex UnquotedValuePattern();
+        "(?i)(?<prefix>(?<![A-Za-z0-9])[\"']?(?:" + SensitiveKeys + ")[\"']?(?![A-Za-z0-9])\\s*[:=]\\s*)(?:\"(?<double>[^\"\\r\\n]*)\"|'(?<single>[^'\\r\\n]*)'|(?<plain>[^\\r\\n\"']+))")]
+    private static partial Regex ValuePattern();
 }
