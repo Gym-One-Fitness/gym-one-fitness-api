@@ -21,7 +21,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   commits=$(git rev-list "$base..$local_sha")
   [ -n "$commits" ] || fail "no issue changes"
   for sha in $commits; do
-    trailers=$(git show -s --format='%(trailers:only)' "$sha")
+    trailers=$(git show -s --format='%B' "$sha" | tr -d '\r' | awk '
+      function flush() { if (block != "") { last = block; count++; block = "" } }
+      NF == 0 { flush(); next }
+      { block = (block == "" ? $0 : block "\n" $0) }
+      END { flush(); if (count < 2) exit 2; print last }
+    ') || fail "Commit needs a final trailer block after the message on $sha"
     if printf '%s\n' "$trailers" | grep -Ev '^[A-Za-z0-9-]+: .+$' | grep -q .; then
       fail "final block must contain only trailers on $sha"
     fi
@@ -30,6 +35,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     printf '%s\n' "$trailers" | grep -Eq '^AI-Audit: AI-[0-9]{4}-[0-9]{4}$' || fail "missing or invalid audit ID on $sha"
     [ "$(printf '%s\n' "$trailers" | grep -Eic '^ai-agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
     [ "$(printf '%s\n' "$trailers" | grep -c '^AI-Agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
-    printf '%s\n' "$trailers" | grep -Eq '^AI-Agent: .+' || fail "missing or duplicate AI-Agent trailer on $sha"
+    printf '%s\n' "$trailers" | grep -Eq '^AI-Agent: .*[^[:space:]]' || fail "missing or duplicate AI-Agent trailer on $sha"
   done
 done
