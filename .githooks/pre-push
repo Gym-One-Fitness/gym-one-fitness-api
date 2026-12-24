@@ -25,8 +25,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if printf '%s\n' "$trailers" | grep -Ev '^[A-Za-z0-9-]+: .+$' | grep -q .; then
       fail "final block must contain only trailers on $sha"
     fi
+    [ "$(printf '%s\n' "$trailers" | grep -Eic '^ai-audit: ')" -eq 1 ] || fail "missing or duplicate AI-Audit trailer on $sha"
     [ "$(printf '%s\n' "$trailers" | grep -c '^AI-Audit: ')" -eq 1 ] || fail "missing or duplicate AI-Audit trailer on $sha"
     printf '%s\n' "$trailers" | grep -Eq '^AI-Audit: AI-[0-9]{4}-[0-9]{4}$' || fail "missing or invalid audit ID on $sha"
+    [ "$(printf '%s\n' "$trailers" | grep -Eic '^ai-agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
     [ "$(printf '%s\n' "$trailers" | grep -c '^AI-Agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
     printf '%s\n' "$trailers" | grep -Eq '^AI-Agent: .+' || fail "missing or duplicate AI-Agent trailer on $sha"
   done

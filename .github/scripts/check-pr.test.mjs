@@ -82,6 +82,8 @@ test('commit audit and agent trailers must be exact and in the trailer block', (
   assert.throws(() => checkCommit('Reserve checks\n\nprose line\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\n  continuation', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nai-audit: ' + audit + '\nai-agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: One\nAI-Agent: Two', audit));
   assert.throws(() => checkCommit('Reserve checks\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
 });
@@ -224,7 +226,7 @@ test('entry point rejects stale review evidence and keeps draft success distinct
   try {
     await assert.rejects(() => run({ env, fetchImpl: routeFetch(routes), log: () => {} }), /stale/);
 
-    const draft = { ...pr, draft: true, body: fullBody('pending') };
+    const draft = { ...pr, draft: true, body: fullBody('pending').replace('AC1 passed on the fixture', 'AC1 blocked on a missing fixture') };
     const draftEnv = fixtureEnv(draft);
     const logs = [];
     try {
@@ -256,6 +258,26 @@ test('entry point validates every pull request commit across pages', async () =>
   };
   try {
     await assert.rejects(() => run({ env, fetchImpl: routeFetch(routes), log: () => {} }), /trailer|AI-Audit/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point validates all pages of a valid multi-page PR commit list', async () => {
+  const eventPr = { ...pr, body: fullBody(pr.html_url + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const valid = 'Valid commit\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode';
+  const routes = {
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(Array.from({ length: 100 }, () => valid)),
+    [api('pulls/7/commits?per_page=100&page=2')]: commitsResponse([valid]),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+  };
+  const logs = [];
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: line => logs.push(line) });
+    assert.match(logs.join('\n'), /Review reference checked/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -341,6 +363,18 @@ test('local pre-push guard accepts a valid issue branch and rejects unsafe pushe
     const continuation = git(work, ['push', 'origin', 'chore/61-example']);
     assert.notEqual(continuation.status, 0);
     assert.match(continuation.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/63-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case audit\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const mixedAudit = git(work, ['push', 'origin', 'chore/63-example']);
+    assert.notEqual(mixedAudit.status, 0);
+    assert.match(mixedAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/64-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case agent\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other']);
+    const mixedAgent = git(work, ['push', 'origin', 'chore/64-example']);
+    assert.notEqual(mixedAgent.status, 0);
+    assert.match(mixedAgent.stderr, /missing or duplicate AI-Agent trailer/);
 
     const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
     assert.notEqual(deletion.status, 0);

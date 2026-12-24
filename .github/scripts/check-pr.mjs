@@ -77,9 +77,15 @@ export function checkCommit(message, audit) {
   assert.ok(blocks.length >= 2, 'Commit needs a final trailer block after the message');
   const trailers = blocks.pop().split('\n');
   assert.ok(trailers.every(line => /^[A-Za-z0-9-]+: .+$/.test(line)), 'Final block must contain only trailers');
-  const values = key => trailers.filter(line => line.startsWith(key + ': ')).map(line => line.slice(key.length + 2).trim());
-  assert.deepEqual(values('AI-Audit'), [audit], 'Commit needs one AI-Audit trailer matching the branch');
-  assert.ok(values('AI-Agent').length === 1 && values('AI-Agent')[0], 'Commit needs one non-empty AI-Agent trailer');
+  const entries = trailers.map(line => {
+    const [, key, value] = /^([A-Za-z0-9-]+): (.+)$/.exec(line);
+    return { key, value: value.trim() };
+  });
+  const values = name => entries.filter(entry => entry.key.toLowerCase() === name.toLowerCase());
+  const audits = values('AI-Audit');
+  assert.ok(audits.length === 1 && audits[0].key === 'AI-Audit' && audits[0].value === audit, 'Commit needs one exact-case AI-Audit trailer matching the branch');
+  const agents = values('AI-Agent');
+  assert.ok(agents.length === 1 && agents[0].key === 'AI-Agent' && agents[0].value, 'Commit needs one exact-case non-empty AI-Agent trailer');
 }
 
 export function checkReview(comment, pr, risk, sensitive) {
