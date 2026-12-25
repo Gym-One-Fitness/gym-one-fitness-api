@@ -35,8 +35,9 @@ internal static class ApiAuthentication
                 {
                     var authentication = authenticationOptions.Value;
                     options.Authority = authentication.Issuer;
-                    options.MetadataAddress =
-                        $"{authentication.Issuer.TrimEnd('/')}/.well-known/openid-configuration";
+                    options.MetadataAddress = string.IsNullOrWhiteSpace(authentication.MetadataAddress)
+                        ? $"{authentication.Issuer.TrimEnd('/')}/.well-known/openid-configuration"
+                        : authentication.MetadataAddress;
                     options.RequireHttpsMetadata = !environment.IsDevelopment();
                     options.IncludeErrorDetails = false;
                     options.MapInboundClaims = false;

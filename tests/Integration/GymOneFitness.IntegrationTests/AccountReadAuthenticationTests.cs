@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using GymOneFitness.Users.Contracts;
 using Xunit.Sdk;
 
@@ -44,12 +45,17 @@ public sealed class AccountReadAuthenticationTests(AccountApiFixture fixture)
         await fixture.ResetAndSeedAsync();
         await using var host = new AccountApiTestHost(fixture);
         var now = host.Clock.GetUtcNow();
+        var missingExpiration = AccountApiTokens.CreateWithoutExpiration(fixture, now);
+        using (var missingPayload = DecodePayload(missingExpiration))
+        {
+            Assert.False(missingPayload.RootElement.TryGetProperty("exp", out _));
+        }
+
         var tokens = new (string Scenario, string Token)[]
         {
             ("expired", AccountApiTokens.Create(
                 fixture, now, lifetime: TimeSpan.FromMinutes(-1), notBefore: now.AddMinutes(-10))),
-            ("missing expiration", AccountApiTokens.Create(
-                fixture, now, includeExpiration: false)),
+            ("missing expiration", missingExpiration),
             ("not yet valid", AccountApiTokens.Create(
                 fixture, now, notBefore: now.AddMinutes(5))),
             ("wrong issuer", AccountApiTokens.Create(
@@ -109,6 +115,18 @@ public sealed class AccountReadAuthenticationTests(AccountApiFixture fixture)
 
         var invalid = await AccountApiAssertions.ReadAccountAsync(host, "Bearer " + token);
         AssertAuthenticationRequired(invalid, "wrong issuer with unavailable business store");
+    }
+
+    private static JsonDocument DecodePayload(string jwt)
+    {
+        var part = jwt.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        part += (part.Length % 4) switch
+        {
+            2 => "==",
+            3 => "=",
+            _ => string.Empty
+        };
+        return JsonDocument.Parse(Convert.FromBase64String(part));
     }
 
     private static void AssertAuthenticationRequired(AccountResponse response, string scenario)

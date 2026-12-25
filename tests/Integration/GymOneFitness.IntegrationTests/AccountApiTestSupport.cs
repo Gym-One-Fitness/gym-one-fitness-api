@@ -197,11 +197,11 @@ internal static class AccountApiTokens
         string? role = "Customer",
         TimeSpan? lifetime = null,
         DateTimeOffset? notBefore = null,
-        bool includeExpiration = true,
         RSA? signingKey = null,
         bool arrayScope = false,
         string? keyId = "fictional-test-key",
-        string? clientId = "gym-mobile")
+        string? clientId = "gym-mobile",
+        IReadOnlyDictionary<string, string>? additionalClaims = null)
     {
         var claims = new Dictionary<string, object>();
         if (subject is not null)
@@ -226,6 +226,14 @@ internal static class AccountApiTokens
                 : scope;
         }
 
+        if (additionalClaims is not null)
+        {
+            foreach (var (key, value) in additionalClaims)
+            {
+                claims[key] = value;
+            }
+        }
+
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = issuer ?? AccountApiFixture.Issuer,
@@ -233,13 +241,39 @@ internal static class AccountApiTokens
             Claims = claims,
             NotBefore = (notBefore ?? now.AddMinutes(-1)).UtcDateTime,
             IssuedAt = now.UtcDateTime,
-            Expires = includeExpiration ? now.Add(lifetime ?? TimeSpan.FromMinutes(15)).UtcDateTime : null,
+            Expires = now.Add(lifetime ?? TimeSpan.FromMinutes(15)).UtcDateTime,
             SigningCredentials = new SigningCredentials(
                 new RsaSecurityKey(signingKey ?? fixture.SigningKey) { KeyId = keyId },
                 SecurityAlgorithms.RsaSha256)
         };
 
         return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    public static string CreateWithoutExpiration(AccountApiFixture fixture, DateTimeOffset now)
+    {
+        var header = new Dictionary<string, object?>
+        {
+            ["alg"] = "RS256",
+            ["kid"] = "fictional-test-key",
+            ["typ"] = "JWT"
+        };
+        var payload = new Dictionary<string, object?>
+        {
+            ["iss"] = AccountApiFixture.Issuer,
+            ["aud"] = AccountApiFixture.ApiAudience,
+            ["sub"] = FictionalUserSeed.Subject,
+            ["role"] = "Customer",
+            ["scope"] = AccountApiFixture.ApiScope,
+            ["iat"] = now.ToUnixTimeSeconds(),
+            ["nbf"] = now.AddMinutes(-1).ToUnixTimeSeconds()
+        };
+        var signingInput = Base64UrlEncode(JsonSerializer.Serialize(header))
+            + "."
+            + Base64UrlEncode(JsonSerializer.Serialize(payload));
+        var signature = fixture.SigningKey.SignData(
+            Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return signingInput + "." + Base64UrlEncode(signature);
     }
 
     public static string CreateUnsigned(DateTimeOffset now, string? subject = null, string? scope = "gym.api")
@@ -260,6 +294,8 @@ internal static class AccountApiTokens
     }
 
     private static string Base64UrlEncode(string value) =>
-        Convert.ToBase64String(Encoding.UTF8.GetBytes(value))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Base64UrlEncode(Encoding.UTF8.GetBytes(value));
+
+    private static string Base64UrlEncode(byte[] value) =>
+        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

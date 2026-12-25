@@ -49,7 +49,6 @@ internal static class GetCurrentAccountEndpoint
 
     private static bool IsCustomer(ClaimsPrincipal user) =>
         user.FindAll(ApiAuthentication.RoleClaimType)
-            .Concat(user.FindAll(ClaimTypes.Role))
             .Any(claim => string.Equals(
                 claim.Value, ApiAuthentication.RequiredRole, StringComparison.Ordinal));
 }

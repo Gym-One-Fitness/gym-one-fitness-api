@@ -31,6 +31,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Auth__Issuer: ${IDENTITY_ISSUER:-http://localhost:5101}
+      Auth__MetadataAddress: http://identity:8080/.well-known/openid-configuration
       Gym__TimeZone: ${GYM_TIME_ZONE:-Europe/London}
       ConnectionStrings__Business: Host=postgres;Database=gym_one_fitness;Username=gym_api;Passfile=/run/secrets/api.pgpass
 

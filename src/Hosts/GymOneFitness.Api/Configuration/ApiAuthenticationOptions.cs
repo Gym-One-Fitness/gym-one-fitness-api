@@ -12,6 +12,8 @@ internal sealed class ApiAuthenticationOptions
     public string ApiScope { get; set; } = "gym.api";
 
     public string ApiAudience { get; set; } = "gym.api";
+
+    public string? MetadataAddress { get; set; }
 }
 
 internal sealed partial class ApiAuthenticationOptionsValidator(IHostEnvironment environment)
@@ -37,10 +39,21 @@ internal sealed partial class ApiAuthenticationOptionsValidator(IHostEnvironment
             errors.Add("Auth:ApiAudience must be a simple non-empty audience name.");
         }
 
+        if (!string.IsNullOrWhiteSpace(options.MetadataAddress)
+            && !IsValidAbsoluteUri(options.MetadataAddress, environment.IsDevelopment()))
+        {
+            errors.Add(environment.IsDevelopment()
+                ? "Auth:MetadataAddress must be an absolute HTTP or HTTPS URI without whitespace, control characters, user info, query or fragment."
+                : "Auth:MetadataAddress must be an absolute HTTPS URI without whitespace, control characters, user info, query or fragment outside Development.");
+        }
+
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 
-    private static bool IsValidIssuer(string? value, bool allowHttp)
+    private static bool IsValidIssuer(string? value, bool allowHttp) =>
+        IsValidAbsoluteUri(value, allowHttp);
+
+    private static bool IsValidAbsoluteUri(string? value, bool allowHttp)
     {
         if (string.IsNullOrWhiteSpace(value)
             || value.Any(character => char.IsWhiteSpace(character) || char.IsControl(character))

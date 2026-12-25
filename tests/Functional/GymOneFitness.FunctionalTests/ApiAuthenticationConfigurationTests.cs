@@ -51,6 +51,30 @@ public sealed class ApiAuthenticationConfigurationTests
     }
 
     [Theory]
+    [InlineData("Development", "http://identity:8080/.well-known/openid-configuration", "http://localhost:5101")]
+    [InlineData("Production", "https://identity.internal/.well-known/openid-configuration", "https://issuer.gymonefitness.test")]
+    public async Task ExplicitMetadataAddressSeparatesDiscoveryFromIssuer(
+        string environment, string metadataAddress, string issuer)
+    {
+        await using var factory = CreateFactory(environment, new Dictionary<string, string?>
+        {
+            ["Gym:TimeZone"] = "Europe/London",
+            ["Auth:Issuer"] = issuer,
+            ["Auth:MetadataAddress"] = metadataAddress
+        });
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/health/live");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+
+        var options = factory.Services
+            .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+        Assert.Equal(issuer, options.Authority);
+        Assert.Equal(metadataAddress, options.MetadataAddress);
+        Assert.Equal(issuer, options.TokenValidationParameters.ValidIssuer);
+    }
+
+    [Theory]
     [InlineData("Development", "Auth:Issuer", "", "Auth:Issuer")]
     [InlineData("Development", "Auth:Issuer", "relative-issuer", "Auth:Issuer")]
     [InlineData("Development", "Auth:Issuer", "ftp://issuer.gymonefitness.test", "Auth:Issuer")]
@@ -63,6 +87,11 @@ public sealed class ApiAuthenticationConfigurationTests
     [InlineData("Development", "Auth:ApiScope", "", "Auth:ApiScope")]
     [InlineData("Development", "Auth:ApiAudience", "bad/audience", "Auth:ApiAudience")]
     [InlineData("Development", "Auth:ApiAudience", " ", "Auth:ApiAudience")]
+    [InlineData("Development", "Auth:MetadataAddress", "metadata-relative", "Auth:MetadataAddress")]
+    [InlineData("Development", "Auth:MetadataAddress", "ftp://identity.gymonefitness.test/.well-known/openid-configuration", "Auth:MetadataAddress")]
+    [InlineData("Development", "Auth:MetadataAddress", "http://user@identity.gymonefitness.test/.well-known/openid-configuration", "Auth:MetadataAddress")]
+    [InlineData("Development", "Auth:MetadataAddress", "http://identity.gymonefitness.test/.well-known/openid-configuration?tenant=meta", "Auth:MetadataAddress")]
+    [InlineData("Production", "Auth:MetadataAddress", "http://identity:8080/.well-known/openid-configuration", "Auth:MetadataAddress")]
     public async Task InvalidAuthorityConfigurationFailsStartupWithoutEchoingValues(
         string environment, string key, string value, string expectedMessage)
     {
@@ -88,6 +117,8 @@ public sealed class ApiAuthenticationConfigurationTests
         Assert.DoesNotContain("relative-issuer", exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("tenant=1", exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("bad/audience", exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("metadata-relative", exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("tenant=meta", exception.ToString(), StringComparison.Ordinal);
     }
 
     private static WebApplicationFactory<Program> CreateFactory(

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using GymOneFitness.Users.Contracts;
 using Xunit.Sdk;
@@ -36,6 +37,20 @@ public sealed class AccountReadDenialTests(AccountApiFixture fixture)
             "identity with a different role",
             AccountApiTokens.Create(fixture, now, role: "Trainer"));
         await ReadAsync(
+            "identity with conflicting legacy role URI",
+            AccountApiTokens.Create(
+                fixture,
+                now,
+                role: "Trainer",
+                additionalClaims: new Dictionary<string, string> { [ClaimTypes.Role] = "Customer" }));
+        await ReadAsync(
+            "identity with only legacy role URI",
+            AccountApiTokens.Create(
+                fixture,
+                now,
+                role: null,
+                additionalClaims: new Dictionary<string, string> { [ClaimTypes.Role] = "Customer" }));
+        await ReadAsync(
             "missing business mapping",
             AccountApiTokens.Create(fixture, now, subject: "fictional-missing-user"));
 
@@ -62,7 +77,7 @@ public sealed class AccountReadDenialTests(AccountApiFixture fixture)
         var restored = await AccountApiAssertions.ReadAccountAsync(host, "Bearer " + restoredToken);
         AccountApiAssertions.AssertSuccess(restored);
 
-        Assert.Equal(5, denials.Count);
+        Assert.Equal(7, denials.Count);
         var reference = denials[0].Json;
         foreach (var denial in denials.Skip(1))
         {
