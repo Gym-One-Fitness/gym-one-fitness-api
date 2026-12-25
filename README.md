@@ -8,6 +8,16 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 
 ### Start with Docker Compose
 
+Use `dev` for the current Foundation code. Choose the check that answers your question:
+
+| Question | Route | Evidence |
+| --- | --- | --- |
+| Can all three hosts reach their own stores? | Start Compose below, or run the [disposable smoke test](#stop-restart-and-reset). | Compose checks connectivity. The smoke test also checks role isolation and persistence of a marker. |
+| Does a protected request return the correct account or refusal? | Run the [clean build and checks](#clean-build-and-checks) with Docker available. | Isolated PostgreSQL migrations and fixtures, a real HTTP pipeline, controlled tokens and the pinned contract. No existing Compose stack is needed. |
+| Which schema does a host need? | Inspect the [migration inventory](docs/database/migrations.md#foundation-migrations) before [running hosts locally](#run-locally). | Context, target database, migration ID and separate seed requirements. |
+
+For a first run, use the integration tests for the account journey. The stock Compose stack starts **empty** on a new volume. A green readiness probe only checks `SELECT 1`.
+
 [API #4](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/4) runs the three hosts and PostgreSQL together. Install Docker with the Compose plugin, a POSIX shell and OpenSSL. On Windows use WSL. Run from the repository root with the Docker engine running. The images build the .NET projects, so this route needs no local SDK or database.
 
 ```sh
@@ -16,7 +26,7 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-PostgreSQL initialises the [local databases and roles](deploy/local/init.sql) on an empty volume. The hosts wait until the database accepts TCP connections. Compose waits for each host’s readiness probe. Only the three HTTP ports are published, all on loopback. The database stays inside the Compose network. The stack has no live integrations.
+PostgreSQL initialises the [local databases and roles](deploy/local/init.sql) on an empty volume. The hosts wait until the database accepts TCP connections. Compose waits for the [readiness probes](Dockerfile). Only the three HTTP ports are published, all on loopback. The database stays inside the Compose network. The stack has no live integrations.
 
 | Service | Readiness URL | Local store and runtime role |
 | --- | --- | --- |
@@ -50,9 +60,17 @@ dotnet test --no-build
 
 The [development guide](docs/development.md#foundation-checks) describes the xUnit and ArchUnitNET checks. [Directory.Build.props](Directory.Build.props) enables nullable checks and warnings as errors. [Directory.Packages.props](Directory.Packages.props) pins direct dependencies.
 
+After building, repeat the [account checks](docs/development.md#account-and-identity-checks) alone with:
+
+```sh
+dotnet test --no-build tests/Integration/GymOneFitness.IntegrationTests --filter 'FullyQualifiedName~Account'
+```
+
+For pull requests also run `node --test .github/scripts/check-pr.test.mjs`. Read the [engineering handoff](.github/ENGINEERING.md) and [repository instructions](AGENTS.md).
+
 ### Users persistence foundation
 
-[API #5](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/5) adds the [Users module](src/Modules/GymOneFitness.Users) owning the `users` schema in the business database. The reviewed migration ID is `20261224153415_InitialCreate`; it creates `users.users` with `id`, `issuer`, `subject`, `status`, `created_at`, `updated_at` and `version`, a unique `(issuer, subject)` mapping and its own `users.__ef_migrations_history` table. The API and worker hosts compose the module. Hosts never migrate or seed automatically on startup.
+[API #5](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/5) adds the [Users module](src/Modules/GymOneFitness.Users) owning the `users` schema in the business database. The reviewed migration ID is `20261224153415_InitialCreate`; it creates `users.users` with `id`, `issuer`, `subject`, `status`, `created_at`, `updated_at` and `version`, a unique `(issuer, subject)` mapping and its own `users.__ef_migrations_history` table. The API and worker register the module. Neither runs this migration or the business seed on startup. The identity host has a separate opt-in seed.
 
 `IUsersSeeder.SeedFictionalUserAsync(issuer)` requires the configured `Auth__Issuer` value. It inserts the fictional account `01a27100-0000-7000-8000-000000000001` mapped to that issuer and subject `fictional-foundation-user`; it rejects missing, relative, non-HTTP(S), whitespace, control-character, user-info, query or fragment values. The old placeholder issuer is not a default. Repeating the call with the same `(issuer, subject)` preserves the existing record without duplicates; changing the configured issuer for the same account fails the primary-key constraint instead of creating or overwriting another mapping. Sign-in credentials, MFA and sessions remain in the separate `gym_one_identity` database.
 
@@ -69,7 +87,7 @@ The [development guide](docs/development.md#foundation-checks) describes the xUn
 | `IdentityDatabaseContext` | `20261224174043_InitialIdentity` | ASP.NET Core Identity tables in schema `identity` |
 | `OperationalDatabaseContext` | `20261224174044_InitialOperational` | Duende persisted grants and operational tables in schema `operational` |
 
-Set `ConnectionStrings__Identity` from the runtime secret source, then run the matching commands from the repository root. Keep credentials out of command arguments.
+For an explicitly selected, disposable local database, use the EF Core 10 CLI and set `ConnectionStrings__Identity` through a protected source for the migration process. Verify the target and use a dedicated migration role. The Compose runtime accounts cannot create schemas and the database has no published host port. Run the commands one at a time from the repository root. Keep credentials out of command arguments.
 
 ```sh
 dotnet ef database update --context GymOneFitness.IdentityServer.Data.IdentityDatabaseContext --project src/Hosts/GymOneFitness.IdentityServer --startup-project src/Hosts/GymOneFitness.IdentityServer
@@ -90,7 +108,13 @@ dotnet ef database update --context GymOneFitness.IdentityServer.Data.Operationa
 
 [API #8](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/8) implements `GET /api/v1/account` (`getCurrentAccount`) for the approved minimal account contract pinned at docs commit `3df17fe32503405dbd25476b939d71742e11cf6c`. The API validates the bearer JWT through the configured authority using `Auth__Issuer` (required), `Auth__ApiScope` (default `gym.api`) and `Auth__ApiAudience` (default `gym.api`). Optional `Auth__MetadataAddress` overrides discovery metadata location for container networks while `Auth__Issuer` remains the exact external issuer; the Compose API sets it to the identity service’s internal discovery URL. Non-Development environments require absolute HTTPS issuer and metadata URLs; local Development defaults are in [appsettings.Development.json](src/Hosts/GymOneFitness.Api/appsettings.Development.json). API #7 access tokens carry the verified `Customer` role claim for the fictional seed.
 
-Request validation checks the signature, exact issuer, audience, expiry, single subject and required API scope; missing, malformed, expired, unsigned, wrongly signed, wrong issuer/audience, missing-scope and ID tokens receive `401` for `AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer`. A valid token without the `Customer` role, or whose `(iss, sub)` has no active business mapping, receives `403` for `ACCOUNT_ACCESS_DENIED` without revealing which rule failed. The active fictional customer receives `200` with only `{"accountId":"01a27100-0000-7000-8000-000000000001"}`. All three responses use `Cache-Control: no-store`; account Problem Details conform to the pinned contract (`type`, `title`, `status`, `code`, `detail`, `traceId`, without `instance`) and use `application/problem+json`. The endpoint accepts no account selector, query or request body influence; only the verified `(iss, sub)` pair resolves the user in `users.users`. The emitted OpenAPI document is at `/openapi/v1.json` and matches the pinned contract. Tokens, roles, issuer, subject and account identifiers are excluded from logs and response bodies.
+| Result | Conditions and response |
+| --- | --- |
+| `200` | A valid API access token carries the `Customer` role and the verified `(iss, sub)` maps to an active user. The entire fictional response is `{"accountId":"01a27100-0000-7000-8000-000000000001"}`. |
+| `401` | Missing or invalid access token, including an ID token or a failure of signature, issuer, audience, lifetime, subject or scope validation. Expect `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: Bearer`. |
+| `403` | Authentication succeeded but the `Customer` role or active mapping is missing. Expect the same `ACCOUNT_ACCESS_DENIED` response for each cause. |
+
+All three responses use `Cache-Control: no-store`. Failures use `application/problem+json` with `type`, `title`, `status`, `code`, `detail` and `traceId`. Only the success body contains the account ID. Keep it out of errors and logs. Query parameters and request bodies cannot select the account. The emitted document at `/openapi/v1.json` is checked against the [pinned fixture](tests/Integration/GymOneFitness.IntegrationTests/Fixtures/README.md).
 
 Apply the users migration, set `ConnectionStrings__Business` and `Auth__Issuer`, then run the API host. The local Compose API host runs in Development with `Auth__Issuer` set from `IDENTITY_ISSUER`. No durable security audit store is wired here: the API #9 audit trail remains in-memory and SEC-005 event coverage is a follow-up.
 
@@ -98,11 +122,11 @@ Apply the users migration, set `ConnectionStrings__Business` and `Auth__Issuer`,
 
 ### Run locally
 
-To run without Compose, stop any Compose stack using the same ports. After building, run each command in its own terminal. The sample time zone is a development fixture. Set `Gym__TimeZone` to the gym’s confirmed IANA identifier before deployment. The API and worker reject missing or invalid zones on startup.
+To run without Compose, free the three ports and complete the build. Supply the connection settings below separately to each process. For identity, provide `Auth__WebClientSecret` or `Auth__WebClientSecretFile` even when seeding is off. The examples use Development on loopback and a fictional IANA time zone. Run each command in its own terminal. The API and worker reject missing or invalid zones on startup.
 
 ```sh
 ASPNETCORE_ENVIRONMENT=Development Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Api -- --urls http://127.0.0.1:5100
-dotnet run --no-build --project src/Hosts/GymOneFitness.IdentityServer -- --urls http://127.0.0.1:5101
+ASPNETCORE_ENVIRONMENT=Development dotnet run --no-build --project src/Hosts/GymOneFitness.IdentityServer -- --urls http://127.0.0.1:5101
 Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Worker -- --urls http://127.0.0.1:5102
 ```
 
@@ -120,7 +144,14 @@ curl -i http://127.0.0.1:5100/health/ready
 
 Supply a PostgreSQL connection string to each process through its own runtime secret source. Use `ConnectionStrings__Business` for the API, `ConnectionStrings__Identity` for identity and `ConnectionStrings__Worker` for the worker. Use separate credentials and keep identity data separate from business data. The identity store uses the agreed `gym_one_identity` layout and its readiness probe checks database connectivity. Never commit credentials or put them in command arguments.
 
-Leave a setting unset to start without the dependency. A malformed connection string or one missing the host or database fails startup. Restart after changing configuration. An already configured store can recover without a process restart. Readiness currently verifies database connectivity only.
+### Troubleshooting
+
+| Symptom | Safe next step |
+| --- | --- |
+| Host exits before it serves requests | Check the environment, required settings and connection string shape. Identity requires the confidential client secret; outside Development it also needs a protected signing certificate. Restart after correcting configuration. |
+| Liveness is 200 and readiness is 503 | Check the correct host's database setting, network and runtime role. Missing connection settings leave the probe unhealthy. With the same configuration a restored connection can recover without restarting the process. |
+| Readiness passes but a table is missing | Check the correct database and its [migration history](docs/database/migrations.md#foundation-migrations). Preserve the volume. Recreating containers will not apply migrations. |
+| Login succeeds but the account read is refused | Distinguish `401` from `403` above. Check configuration and the two separate fixtures in isolation. The identity seed alone cannot populate `users.users`. Never paste tokens, connection strings or client secrets into a report. |
 
 [API #9](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/9) adds the shared failure, logging and audit foundation. `GymOneFitness.Presentation` maps expected exceptions and unknown routes to RFC 9457 Problem Details with a stable `code` and `traceId`; unexpected failures return a safe message without exception details or stack traces. The API, identity and worker hosts write single-line JSON logs with trace scopes to stdout and omit exception messages and sensitive values. `IAuditTrail` keeps append-only, hash-chained security events with restricted reads for an authorised administrator holding `audit.read`; its current store remains in-memory pending a later audit persistence migration. No hosted logging provider is required.
 
@@ -141,7 +172,7 @@ Leave a setting unset to start without the dependency. A malformed connection st
 | [HTTP conventions](docs/http.md) | Versioning, request handling, error contracts and mobile retries |
 | [Development and delivery](docs/development.md) | C# conventions, automated checks, test scenarios and releases |
 
-The [decision register](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) records the rationale. Endpoint examples are illustrative until the shared contracts are published.
+The [decision register](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) records the rationale. The account contract is published. Booking examples remain illustrative.
 
 [Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
 

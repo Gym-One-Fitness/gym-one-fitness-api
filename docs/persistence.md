@@ -4,7 +4,7 @@ See the [database guide](database/README.md) for the proposed schemas, constrain
 
 ## Data ownership
 
-Use PostgreSQL with Entity Framework Core and Npgsql. Each business module owns a schema, DbContext, migrations and migration history table within the shared business database. Review migrations together before deployment. Identity storage and physical hosting are separate decisions.
+Use PostgreSQL with Entity Framework Core and Npgsql. Each persistent business module owns a schema, DbContext, migrations and migration history table within the shared business database. Review migrations together before deployment. The [Foundation inventory](database/migrations.md#foundation-migrations) shows the separate identity store and the first business context. The booking, outbox and caching sections below describe future work.
 
 - Generate UUIDv7 identifiers for new application records. Keep provider and legacy identifiers in explicit mappings.
 - Give monetary values an explicit decimal precision, scale and currency. Preserve historical prices and adjustments.

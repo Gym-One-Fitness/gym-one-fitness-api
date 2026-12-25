@@ -43,13 +43,21 @@ deploy/
 .github/workflows/
 ```
 
-The API host registers modules, configuration, middleware and endpoints. IdentityServer handles sign-in with ASP.NET Core Identity. The independently deployable Worker runs durable jobs. Keep ClubManager import formats in the migration tool. See the [business module map](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/architecture.md#api-modules) for additional capabilities.
+The tree above describes the target. The [current solution](../GymOneFitness.slnx) contains three hosts, two building blocks and the Facilities and Users modules. The [worker](../src/Hosts/GymOneFitness.Worker/Program.cs) registers the modules and health probes. Durable delivery belongs to [API #10](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/10). Keep ClubManager formats in the planned migration tool. See the [business module map](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/architecture.md#api-modules) for later capabilities.
 
 Keep shared code small. SharedKernel holds stable common primitives, Infrastructure provides technical services and Presentation defines HTTP conventions. Business policies belong to the owning module. Hosts compose implementations. Modules never reference hosts.
 
-## Foundation module
+## Foundation modules
 
 The [Facilities module](../src/Modules/GymOneFitness.Facilities/FacilitiesModule.cs) registers the gym calendar in the API and worker. The [query handler](../src/Modules/GymOneFitness.Facilities/Features/GetGymDate/GetGymDateHandler.cs) reads the current instant through `TimeProvider`. The domain converts it to a local date. Consumers inject [IGetGymDate](../src/Modules/GymOneFitness.Facilities/Contracts/IGetGymDate.cs) without supplying a site or time zone. See the [boundary checks](development.md#foundation-checks).
+
+Trace `GET /api/v1/account` through the second module:
+
+1. The [API host](../src/Hosts/GymOneFitness.Api/Program.cs) registers bearer authentication. [Token validation](../src/Hosts/GymOneFitness.Api/Authentication/ApiAuthentication.cs) establishes one trusted issuer and subject. An authentication failure ends the read before the business lookup.
+2. The [endpoint](../src/Hosts/GymOneFitness.Api/Features/GetCurrentAccount/GetCurrentAccountEndpoint.cs) requires the `Customer` role. It passes the verified pair and request cancellation token through the [Users contract](../src/Modules/GymOneFitness.Users/Contracts/UserContracts.cs).
+3. The [query handler](../src/Modules/GymOneFitness.Users/Features/GetCurrentAccount/GetCurrentAccountHandler.cs) reads the active mapping without tracking changes. It projects only the business UUID. A missing or suspended mapping produces the same refusal as a missing role.
+
+The API never queries the identity database to complete this read. [Account tests](development.md#account-and-identity-checks) exercise attempts to supply a different account in the URL or body.
 
 ## Inside a module
 

@@ -4,11 +4,11 @@
 
 ## Local development
 
-The [Compose environment](../../README.md#start-with-docker-compose) uses PostgreSQL 18 with separate business and identity databases. The API and worker each have their own login for the business database. The identity login can connect only to the identity database. These runtime roles have no schema ownership or migration privileges. The [initialisation script](../../deploy/local/init.sql) creates databases and roles only. Business tables belong in reviewed EF Core migrations. The local identity database supports connectivity checks while the identity store decision remains open.
+The [Compose environment](../../README.md#start-with-docker-compose) uses PostgreSQL 18 with separate business and identity databases. The API and worker each have their own login for the business database. The identity login can connect only to the identity database. These runtime roles have no schema ownership or migration privileges. The [initialisation script](../../deploy/local/init.sql) creates databases and roles and restricts connections. See the [Foundation migrations](migrations.md#foundation-migrations) for actual tables, histories and seed boundaries.
 
 ## Proposed deployment
 
-Use a PostgreSQL server per environment with two databases. Run PostgreSQL locally in Docker Compose and in integration tests with Testcontainers. Use the same major version and required extensions across environments. Evaluate Azure Database for PostgreSQL Flexible Server in UK South under the [hosting proposal](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0009-cloud-hosting.md). Confirm supported versions, cost, capacity and recovery before selecting the host.
+Plan for a PostgreSQL server per environment with two databases. Verify major version, required extensions, access, cost, capacity and recovery before provisioning. [Docs #7](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/issues/7) identifies Railway for Foundation staging. The [Azure pilot proposal](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0009-cloud-hosting.md) concerns a separate hosting decision.
 
 ```mermaid
 flowchart LR
@@ -28,8 +28,8 @@ Each business module owns one schema, DbContext, EF migrations and history table
 
 Never hold a transaction open across a provider request. Persist intent, dispatch after commit and reconcile the result. Use the same approach for changes spanning identity and business databases. Track pending work and deny privileged access until confirmation. Keep reporting projections rebuildable.
 
-## Decisions before the first migration
+## Decisions for later migrations
 
-Confirm the identity provider mappings and subject format, gym time zone, package versions and extension availability. Agree membership overlap, cancellations, grace periods and freeze effects with the gym. Validate scanner integration, the source of health results and GoCardless account ownership separately. Avoid embedding unknown policies as irreversible database constraints.
+Confirm external provider mappings, the gym time zone and extension availability. Agree membership overlap, cancellations, grace periods and freeze effects with the gym. Validate scanner integration, the source of health results and GoCardless account ownership separately. Avoid embedding unknown policies as irreversible database constraints.
 
 **Confirmed foundation boundary · 24 December 2026 · API #5.** The owner agreed to keep sign-in credentials, MFA, recovery and sessions in `gym_one_identity` and business records in `gym_one_fitness`. The two stores are linked only by a unique `(issuer, subject)` pair on `users.users`, with no cross-database foreign keys and no matching on email. `accountId` is the stable business UUID `users.users.id`; the fictional seed uses `01a27100-0000-7000-8000-000000000001`, subject `fictional-foundation-user` and the issuer supplied from configured `Auth__Issuer` (no placeholder default). The first migration creates only `users.users`; later user tables remain separate work.
