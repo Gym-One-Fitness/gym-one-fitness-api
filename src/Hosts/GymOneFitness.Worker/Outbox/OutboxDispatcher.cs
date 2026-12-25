@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using GymOneFitness.Infrastructure;
 using Npgsql;
@@ -78,6 +79,7 @@ internal sealed class OutboxDispatcher(NpgsqlDataSource source, IEnumerable<IOut
     private static async Task<string?> ApplyAsync(IOutboxHandler handler, Guid id, string json,
         NpgsqlTransaction transaction, CancellationToken ct)
     {
+        var connection = transaction.Connection!;
         await transaction.SaveAsync("effect", ct);
         try
         {
@@ -89,7 +91,9 @@ internal sealed class OutboxDispatcher(NpgsqlDataSource source, IEnumerable<IOut
             await handler.ApplyAsync(id, document.RootElement, transaction, ct);
             return null;
         }
-        catch (Exception error) when (!ct.IsCancellationRequested)
+        // A broken connection invalidates the transaction and its savepoints. Let the
+        // poller handle the original store failure and recover the lease after expiry.
+        catch (Exception error) when (!ct.IsCancellationRequested && connection.State == ConnectionState.Open)
         {
             await transaction.RollbackAsync("effect", ct);
             return error switch

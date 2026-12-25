@@ -1,4 +1,7 @@
 using GymOneFitness.Worker.Outbox;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
 
 namespace GymOneFitness.IntegrationTests.Outbox;
 
@@ -9,7 +12,7 @@ public sealed class OutboxRetryTests(OutboxDatabase database) : OutboxTest(datab
     public async Task TransientFailuresFollowBackoffThenDeliver()
     {
         var id = await WriteAsync();
-        Handler.AfterWrite = _ => Handler.Calls < 3 ? throw new TimeoutException(Sensitive) : Task.CompletedTask;
+        Handler.AfterWrite = (_, _) => Handler.Calls < 3 ? throw new TimeoutException(Sensitive) : Task.CompletedTask;
         foreach (var delay in new[] { 5.25, 10.25 })
         {
             await PollAsync();
@@ -34,7 +37,7 @@ public sealed class OutboxRetryTests(OutboxDatabase database) : OutboxTest(datab
     {
         Options.MaximumAttempts = 2;
         var id = await WriteAsync();
-        Handler.AfterWrite = _ => throw new TimeoutException(Sensitive);
+        Handler.AfterWrite = (_, _) => throw new TimeoutException(Sensitive);
         await PollAsync();
         Assert.Equal(0, Exhausted);
         Clock.Advance(5.25);
@@ -58,12 +61,73 @@ public sealed class OutboxRetryTests(OutboxDatabase database) : OutboxTest(datab
 [Collection(nameof(OutboxDatabase))]
 public sealed class OutboxCrashTests(OutboxDatabase database) : OutboxTest(database)
 {
+    private sealed class PollClock : ProbeClock
+    {
+        public TaskCompletionSource<Action> NextPoll { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            NextPoll.TrySetResult(() => callback(state));
+            return System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    [Fact]
+    public async Task HostedWorkerRecoversFromLostConnectionWithoutRestart()
+    {
+        var id = await WriteAsync();
+        Handler.AfterWrite = async (transaction, ct) =>
+        {
+            if (Handler.Calls != 1) return;
+            var connection = transaction.Connection!;
+            await using var terminate = Database.Owner.CreateCommand("SELECT pg_terminate_backend($1, 5000)");
+            terminate.Parameters.AddWithValue(connection.ProcessID);
+            Assert.Equal(true, await terminate.ExecuteScalarAsync(ct));
+            await using var next = new NpgsqlCommand("SELECT 1", connection, transaction);
+            await next.ExecuteScalarAsync(ct);
+        };
+        var clock = new PollClock();
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration["ConnectionStrings:Worker"] = Database.WorkerConnection;
+        builder.Services.AddSingleton<TimeProvider>(clock);
+        builder.Services.AddSingleton<IOutboxHandler>(Handler);
+        builder.Services.AddSingleton(Metrics);
+        builder.Services.AddHostedService<OutboxPoller>();
+        using var host = builder.Build();
+        await host.StartAsync();
+        try
+        {
+            var poller = host.Services.GetServices<IHostedService>().OfType<OutboxPoller>().Single();
+            var nextPoll = clock.NextPoll.Task;
+            var completed = await Task.WhenAny(nextPoll, poller.ExecuteTask!).WaitAsync(TimeSpan.FromSeconds(10));
+            await completed;
+            var pending = await ReadAsync(id);
+            Assert.Equal(0, pending.Effects + pending.Markers + pending.Attempts);
+            Assert.Null(pending.Delivered);
+            Assert.Null(pending.Exhausted);
+            clock.Advance(31);
+            (await nextPoll)();
+            await DeliveryCommitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+            Assert.False(poller.ExecuteTask!.IsCompleted);
+            var recovered = await ReadAsync(id);
+            Assert.Equal(1, recovered.Effects);
+            Assert.Equal(1, recovered.Markers);
+            Assert.NotNull(recovered.Delivered);
+            Assert.Equal(2, Handler.Calls);
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
     [Fact]
     public async Task RestartAfterUncommittedEffect()
     {
         var id = await WriteAsync();
         using var stop = new CancellationTokenSource();
-        Handler.AfterWrite = ct =>
+        Handler.AfterWrite = (_, ct) =>
         {
             stop.Cancel();
             ct.ThrowIfCancellationRequested();
@@ -75,7 +139,7 @@ public sealed class OutboxCrashTests(OutboxDatabase database) : OutboxTest(datab
         Assert.Null(rolledBack.Delivered);
         Assert.Null(rolledBack.Exhausted);
         Assert.Equal(0, Delivered + Exhausted);
-        Handler.AfterWrite = _ => Task.CompletedTask;
+        Handler.AfterWrite = (_, _) => Task.CompletedTask;
         Clock.Advance(29);
         await PollAsync();
         Assert.Equal(rolledBack, await ReadAsync(id));
@@ -115,7 +179,7 @@ public sealed class OutboxConcurrencyTests(OutboxDatabase database) : OutboxTest
         var id = await WriteAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Handler.AfterWrite = ct =>
+        Handler.AfterWrite = (_, ct) =>
         {
             entered.TrySetResult();
             return release.Task.WaitAsync(ct);

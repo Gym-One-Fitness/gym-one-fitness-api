@@ -8,7 +8,7 @@ using Npgsql;
 
 namespace GymOneFitness.IntegrationTests.Outbox;
 
-internal sealed class ProbeClock : TimeProvider
+internal class ProbeClock : TimeProvider
 {
     private DateTimeOffset now = new(2026, 12, 25, 0, 0, 0, TimeSpan.Zero);
     public override DateTimeOffset GetUtcNow() => now;
@@ -21,7 +21,7 @@ internal sealed class ProbeHandler : IOutboxHandler
     public string EventType => Type;
     public string Consumer => "probe";
     public int Calls { get; private set; }
-    public Func<CancellationToken, Task> AfterWrite { get; set; } = _ => Task.CompletedTask;
+    public Func<NpgsqlTransaction, CancellationToken, Task> AfterWrite { get; set; } = (_, _) => Task.CompletedTask;
 
     public bool Accepts(JsonElement payload) => payload.ValueKind == JsonValueKind.Object &&
         payload.EnumerateObject().Count() == 1 && payload.TryGetProperty("probe", out var value) &&
@@ -33,7 +33,7 @@ internal sealed class ProbeHandler : IOutboxHandler
         await using var command = new NpgsqlCommand("INSERT INTO public.sink VALUES ($1)", transaction.Connection, transaction);
         command.Parameters.AddWithValue(id);
         await command.ExecuteNonQueryAsync(ct);
-        await AfterWrite(ct);
+        await AfterWrite(transaction, ct);
     }
 }
 
