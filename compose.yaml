@@ -29,6 +29,8 @@ services:
     ports: ["127.0.0.1:${API_PORT:-5100}:8080"]
     secrets: [api.pgpass]
     environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Auth__Issuer: ${IDENTITY_ISSUER:-http://localhost:5101}
       Gym__TimeZone: ${GYM_TIME_ZONE:-Europe/London}
       ConnectionStrings__Business: Host=postgres;Database=gym_one_fitness;Username=gym_api;Passfile=/run/secrets/api.pgpass
 

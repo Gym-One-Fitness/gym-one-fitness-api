@@ -4,6 +4,7 @@
 !Directory.Packages.props
 !src/**/*.csproj
 !src/**/*.cs
+!src/Hosts/GymOneFitness.Api/appsettings.Development.json
 !src/Hosts/GymOneFitness.IdentityServer/appsettings.Development.json
 **/bin/
 **/obj/

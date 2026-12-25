@@ -474,6 +474,7 @@ public sealed partial class IdentityAuthorityTests(IdentityServerPostgresFixture
         Assert.Equal(IdentitySeeder.Subject, root.GetProperty("sub").GetString());
         Assert.Contains("gym.api", Audiences(root));
         Assert.Contains("gym.api", Scopes(root));
+        Assert.Equal("Customer", root.GetProperty("role").GetString());
         Assert.Equal(900, root.GetProperty("exp").GetInt64() - root.GetProperty("iat").GetInt64());
         _ = clientType;
     }

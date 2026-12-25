@@ -113,7 +113,8 @@ public sealed class ProblemDetailsTests
             builder.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Gym:TimeZone"] = "Europe/London"
+                    ["Gym:TimeZone"] = "Europe/London",
+                    ["Auth:Issuer"] = "https://issuer.gymonefitness.test"
                 })));
         using var apiClient = apiFactory.CreateClient();
         using var apiResponse = await apiClient.GetAsync("/missing-api-route");
