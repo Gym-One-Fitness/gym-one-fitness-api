@@ -15,6 +15,14 @@
 
 Keep production and test environments separate. Encrypt connections, databases, files and backups. Use runtime secret management and rotate credentials. Restrict schema creation, use qualified object names and review default grants. Test denial with each runtime role. Evaluate row-level security for sensitive tables after testing connection pooling and ownership rules.
 
+## Outbox roles
+
+[Local initialisation](../../deploy/local/init.sql) restricts database connections. Apply the [column grants](../../deploy/local/outbox-grants.sql) as the provisioning owner after [migration](../../README.md#durable-outbox-delivery), including on retained local volumes. Check existing role memberships and default grants first: the script adds privileges and cannot remove unrelated inherited access.
+
+- `gym_api` can insert an event with its business transaction. It cannot set delivery, attempts, lease or exhaustion fields.
+- `gym_worker` gets `USAGE` on `infrastructure`, reads the event ID, type, payload, schedule, lease, attempts, terminal times and version, and updates only the schedule, lease, attempts, outcome, error, update time and version. It can read and insert only `(consumer, event_id)` on markers. It cannot update or delete markers, read `users.users` or connect to `gym_one_identity`.
+- The disposable test database grants separate insert access to a fictional sink. No runtime grant covers a real destination. Review permissions again before introducing any business handler.
+
 ## Sensitive records
 
 Recheck permissions, assignment and sharing on every access. Require recent verification and audited access for highly sensitive records. Store private object keys separately from file contents. Authorise each download. Never place credentials, QR values, report contents, message bodies or temporary download links in logs, analytics or notification previews. Keep health reports out of offline storage.
