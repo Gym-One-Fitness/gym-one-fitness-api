@@ -105,10 +105,10 @@ public sealed class ApiAuthenticationConfigurationTests
         settings[key] = value;
         await using var factory = CreateFactory(environment, settings);
 
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await Record.ExceptionAsync(() =>
         {
             using var client = factory.CreateClient();
-            using var response = await client.GetAsync("/health/live");
+            return Task.CompletedTask;
         });
 
         Assert.NotNull(exception);
