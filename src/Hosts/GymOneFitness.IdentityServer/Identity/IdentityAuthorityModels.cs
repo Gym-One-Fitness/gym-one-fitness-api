@@ -24,7 +24,8 @@ internal static class IdentityAuthorityModels
     [
         new ApiResource(options.ApiAudience, "Gym One Fitness API")
         {
-            Scopes = { options.ApiScope }
+            Scopes = { options.ApiScope },
+            UserClaims = { "role" }
         }
     ];
 

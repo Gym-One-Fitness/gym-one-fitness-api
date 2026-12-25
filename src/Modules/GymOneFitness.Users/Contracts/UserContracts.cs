@@ -1,4 +1,13 @@
+using System.Text.Json.Serialization;
+
 namespace GymOneFitness.Users.Contracts;
+
+public sealed record CurrentAccount([property: JsonPropertyName("accountId")] Guid AccountId);
+
+public interface IGetCurrentAccount
+{
+    Task<Guid?> HandleAsync(string issuer, string subject, CancellationToken cancellationToken = default);
+}
 
 public static class FictionalUserSeed
 {
