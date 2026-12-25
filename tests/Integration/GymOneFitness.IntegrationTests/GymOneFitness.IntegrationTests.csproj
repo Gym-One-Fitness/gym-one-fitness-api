@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../deploy/local/outbox-grants.sql" Link="Fixtures/outbox-grants.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -15,6 +16,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../../src/Hosts/GymOneFitness.Api/GymOneFitness.Api.csproj" />
+    <ProjectReference Include="../../../src/Hosts/GymOneFitness.Worker/GymOneFitness.Worker.csproj" />
     <ProjectReference Include="../../../src/Hosts/GymOneFitness.IdentityServer/GymOneFitness.IdentityServer.csproj" />
     <ProjectReference Include="../../../src/Modules/GymOneFitness.Users/GymOneFitness.Users.csproj" />
   </ItemGroup>

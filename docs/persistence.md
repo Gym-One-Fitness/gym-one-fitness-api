@@ -33,6 +33,27 @@ Use a .NET Worker Service for outbox delivery, reminders, waiting lists, renewal
 
 Workers can receive the same event more than once. Use stable event identifiers, idempotent consumers and provider idempotency keys where supported. Bound retries, surface exhausted jobs for investigation and reconcile uncertain external outcomes before replay. Test a crash after delivery but before acknowledgement.
 
+## Foundation outbox
+
+For APP-008, ADR-0012 and ADR-0014, pass the open business `NpgsqlTransaction` to `OutboxWriter.EnqueueAsync` and commit only after both writes succeed. Use small JSON objects containing only the fields required by the approved handler. Exclude credentials, clinical data and unnecessary personal details. No HTTP endpoint enqueues events. Hangfire evaluation remains with API #11.
+
+The Worker claims due rows using `FOR UPDATE SKIP LOCKED` and a fresh lease token per batch. Each delivery locks its row again, checks the consumer marker and token, then validates the payload against the registered type. A newer token invalidates stale work. An active transaction holds the row lock through commit even if its lease expires. The local effect, marker and acknowledgement commit together. Cancelling before commit rolls them back; another worker can reclaim the event after expiry. A replay recognises the existing marker. This guarantee covers local PostgreSQL writes only.
+
+Attempts count committed outcomes. A failed handler rolls back to a savepoint. Timeouts and transient Npgsql exceptions retry after `initial backoff × 2^(attempt − 1)` plus up to one second of jitter until the configured limit. Unknown types, invalid payloads and other handler failures exhaust immediately. A lost database transaction leaves the lease for recovery. A store outage cannot consume an attempt without a commit.
+
+### Investigation and recovery
+
+For SEC-012 and SEC-014, correlate structured logs by trace ID and event ID. Logs include the registered type (or `unregistered`), attempt, outcome and safe classification. Meter `GymOneFitness.Outbox` counts `outbox.delivered` and `outbox.exhausted`. The Worker emits an error on first exhaustion. Logs and counters are process-local; a stop immediately after commit can interrupt reporting. PostgreSQL is authoritative. Use a restricted operations account to inspect without reading payloads:
+
+```sql
+SELECT id, attempts, exhausted_at, last_error, version
+FROM infrastructure.outbox_events WHERE exhausted_at IS NOT NULL;
+```
+
+Keep exhausted events for investigation. Before an authorised replay, correct the cause and confirm that the handler and payload are approved. In one transaction lock the row by ID, verify its recorded version, exhaustion, absence of delivery and absence of any marker or effect. Stop and reconcile any discrepancy. Record the original evidence, then clear exhaustion and error, reset attempts, set availability and update time to now and increment the version. Preserve the original ID and all markers. No automated replay, external calls or retention job is provided.
+
+For rollback stop producers and workers, preserve pending rows and markers and revert the application first. Leave the additive tables in place while work remains. Only on an empty disposable store can the provisioning owner revert `OutboxDbContext` to migration `0`; its down migration drops both tables. Restore a verified backup before resuming if data was lost. Reapply the [migration and grants](../README.md#durable-outbox-delivery) before restarting delivery.
+
 ## Caching
 
 Start with in-memory caching for exercise and service catalogues, plan descriptions and opening hours. Use short lifetimes for leaderboards and displayed availability. Recheck actual capacity, eligibility and payment state against authoritative records. Exclude health reports from shared caches. Consider Redis when measured demand or coordination across instances warrants it.

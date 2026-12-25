@@ -3,6 +3,7 @@ using GymOneFitness.Api.Features.GetCurrentAccount;
 using GymOneFitness.Api.OpenApi;
 using GymOneFitness.Facilities;
 using GymOneFitness.Infrastructure;
+using GymOneFitness.Infrastructure.Outbox;
 using GymOneFitness.Presentation;
 using GymOneFitness.Users;
 using Microsoft.AspNetCore.OpenApi;
@@ -17,6 +18,7 @@ public sealed class Program
         builder.Logging.AddRedactedStructuredLogging();
         builder.Services.AddFacilities();
         builder.Services.AddUsers(builder.Configuration, "Business");
+        builder.Services.AddSingleton<OutboxWriter>();
         builder.Services.AddApiAuthentication(builder.Configuration);
         builder.Services.AddOpenApi(options =>
         {
