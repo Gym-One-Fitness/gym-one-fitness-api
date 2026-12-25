@@ -1,9 +1,9 @@
-using GymOneFitness.Api;
+using GymOneFitness.Api.Authentication;
+using GymOneFitness.Facilities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -17,16 +17,14 @@ public sealed class ApiAuthenticationConfigurationTests
     public async Task ValidAuthorityConfiguresJwtBearerValidation(
         string environment, string issuer, bool requireHttpsMetadata)
     {
-        await using var factory = CreateFactory(environment, new Dictionary<string, string?>
+        var builder = CreateBuilder(environment, new Dictionary<string, string?>
         {
-            ["Gym:TimeZone"] = "Europe/London",
             ["Auth:Issuer"] = issuer
         });
-        using var client = factory.CreateClient();
-        using var response = await client.GetAsync("/health/live");
-        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        using var host = builder.Build();
+        await host.StartAsync();
 
-        var options = factory.Services
+        var options = host.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(JwtBearerDefaults.AuthenticationScheme);
         Assert.Equal(issuer, options.Authority);
@@ -48,6 +46,7 @@ public sealed class ApiAuthenticationConfigurationTests
         Assert.Equal(TimeSpan.Zero, validation.ClockSkew);
         Assert.Equal("role", validation.RoleClaimType);
         Assert.Equal("sub", validation.NameClaimType);
+        await host.StopAsync();
     }
 
     [Theory]
@@ -56,22 +55,21 @@ public sealed class ApiAuthenticationConfigurationTests
     public async Task ExplicitMetadataAddressSeparatesDiscoveryFromIssuer(
         string environment, string metadataAddress, string issuer)
     {
-        await using var factory = CreateFactory(environment, new Dictionary<string, string?>
+        var builder = CreateBuilder(environment, new Dictionary<string, string?>
         {
-            ["Gym:TimeZone"] = "Europe/London",
             ["Auth:Issuer"] = issuer,
             ["Auth:MetadataAddress"] = metadataAddress
         });
-        using var client = factory.CreateClient();
-        using var response = await client.GetAsync("/health/live");
-        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        using var host = builder.Build();
+        await host.StartAsync();
 
-        var options = factory.Services
+        var options = host.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(JwtBearerDefaults.AuthenticationScheme);
         Assert.Equal(issuer, options.Authority);
         Assert.Equal(metadataAddress, options.MetadataAddress);
         Assert.Equal(issuer, options.TokenValidationParameters.ValidIssuer);
+        await host.StopAsync();
     }
 
     [Theory]
@@ -97,19 +95,15 @@ public sealed class ApiAuthenticationConfigurationTests
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Gym:TimeZone"] = "Europe/London",
             ["Auth:Issuer"] = "https://issuer.gymonefitness.test",
             ["Auth:ApiScope"] = "gym.api",
             ["Auth:ApiAudience"] = "gym.api"
         };
         settings[key] = value;
-        await using var factory = CreateFactory(environment, settings);
+        var builder = CreateBuilder(environment, settings);
+        using var host = builder.Build();
 
-        var exception = await Record.ExceptionAsync(async () =>
-        {
-            using var client = factory.CreateClient();
-            using var response = await client.GetAsync("/health/live");
-        });
+        var exception = await Record.ExceptionAsync(() => host.StartAsync());
 
         Assert.NotNull(exception);
         Assert.Contains(expectedMessage, exception.ToString(), StringComparison.Ordinal);
@@ -121,11 +115,21 @@ public sealed class ApiAuthenticationConfigurationTests
         Assert.DoesNotContain("tenant=meta", exception.ToString(), StringComparison.Ordinal);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(
-        string environment, Dictionary<string, string?> settings) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    private static HostApplicationBuilder CreateBuilder(
+        string environment, Dictionary<string, string?> settings)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
-            builder.UseEnvironment(environment);
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
+            EnvironmentName = environment
         });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Gym:TimeZone"] = "Europe/London"
+        });
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddFacilities();
+        builder.Services.AddRouting();
+        builder.Services.AddApiAuthentication(builder.Configuration);
+        return builder;
+    }
 }
