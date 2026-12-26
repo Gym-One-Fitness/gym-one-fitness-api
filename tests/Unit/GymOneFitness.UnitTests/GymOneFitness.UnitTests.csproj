@@ -10,6 +10,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../../src/BuildingBlocks/GymOneFitness.Infrastructure/GymOneFitness.Infrastructure.csproj" />
+    <ProjectReference Include="../../../src/Hosts/GymOneFitness.Worker/GymOneFitness.Worker.csproj" />
     <ProjectReference Include="../../../src/Modules/GymOneFitness.Facilities/GymOneFitness.Facilities.csproj" />
   </ItemGroup>
 </Project>

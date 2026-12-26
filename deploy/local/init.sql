@@ -21,3 +21,5 @@ $$;
 
 GRANT CONNECT ON DATABASE gym_one_fitness TO gym_api, gym_worker;
 GRANT CONNECT ON DATABASE gym_one_identity TO gym_identity;
+-- Apply outbox-grants.sql separately after the business database migration.
+-- Do not give runtime roles default access to future tables.

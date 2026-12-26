@@ -4,7 +4,7 @@ The shared API will serve the Gym One Fitness mobile and web apps. It will manag
 
 ## v0.1 foundation
 
-[API #3](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/3) provides a runnable API, IdentityServer host and worker. The Facilities module resolves the gym’s local date from an injected clock and a configured IANA time zone. It has no public HTTP route. [API #7](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/7) activates the identity host as an OIDC authority for one fictional account. [API #8](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/8) adds the protected Foundation account read. Durable jobs follow in a separate ticket. The worker runs no business jobs. Use fictional data only.
+[API #3](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/3) provides a runnable API, IdentityServer host and worker. The Facilities module resolves the gym’s local date from an injected clock and a configured IANA time zone. It has no public HTTP route. [API #7](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/7) activates the identity host as an OIDC authority for one fictional account. [API #8](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/8) adds the protected Foundation account read. [API #10](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/10) adds [durable outbox delivery](#durable-outbox-delivery). The worker runs no business jobs. Use fictional data only.
 
 ### Start with Docker Compose
 
@@ -75,6 +75,23 @@ For pull requests also run `node --test .github/scripts/check-pr.test.mjs`. Read
 `IUsersSeeder.SeedFictionalUserAsync(issuer)` requires the configured `Auth__Issuer` value. It inserts the fictional account `01a27100-0000-7000-8000-000000000001` mapped to that issuer and subject `fictional-foundation-user`; it rejects missing, relative, non-HTTP(S), whitespace, control-character, user-info, query or fragment values. The old placeholder issuer is not a default. Repeating the call with the same `(issuer, subject)` preserves the existing record without duplicates; changing the configured issuer for the same account fails the primary-key constraint instead of creating or overwriting another mapping. Sign-in credentials, MFA and sessions remain in the separate `gym_one_identity` database.
 
 [UsersPersistenceTests](tests/Integration/GymOneFitness.IntegrationTests/UsersPersistenceTests.cs) uses Testcontainers PostgreSQL 18.6 to verify clean installation, repeated migration and seed execution, the unique mapping and failed-write rollback. These integration tests require Docker.
+
+### Durable outbox delivery
+
+The Worker polls `gym_one_fitness` using `ConnectionStrings__Worker`. A fresh Compose volume needs the [infrastructure migration](src/BuildingBlocks/GymOneFitness.Infrastructure/Outbox/Migrations/20261225190942_DurableOutbox.cs) and [role grants](deploy/local/outbox-grants.sql). The Worker waits for these while the health probe checks connectivity. Hosts never migrate on startup.
+
+With the local Compose database running, use the .NET 10 SDK and `dotnet-ef` 10 to generate the SQL. Review it before applying it as the local bootstrap owner. The temporary file must be outside the repository.
+
+```sh
+script=$(mktemp)
+dotnet ef migrations script --idempotent --project src/BuildingBlocks/GymOneFitness.Infrastructure --context OutboxDbContext --output "$script"
+cat "$script"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d gym_one_fitness < "$script"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d gym_one_fitness < deploy/local/outbox-grants.sql
+rm "$script"
+```
+
+`Outbox__BatchSize` defaults to 20, `Outbox__PollInterval` to `00:00:01`, `Outbox__Lease` to `00:00:30`, `Outbox__MaximumAttempts` to 5 and `Outbox__InitialBackoff` to `00:00:05`. Restart after changing settings. The production registry is empty: unknown events exhaust immediately. The [integration tests](tests/Integration/GymOneFitness.IntegrationTests/Outbox) supply the only handler and sink. Run `dotnet test --filter FullyQualifiedName~Outbox` with Docker. See [delivery and recovery](docs/persistence.md#foundation-outbox) and [role boundaries](docs/database/security.md#outbox-roles).
 
 ### Identity authority
 
