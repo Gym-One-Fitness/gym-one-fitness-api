@@ -12,6 +12,19 @@ Run `dotnet test --no-build --filter FullyQualifiedName~DomainRuleDetectsAnHttpD
 
 For an outage exercise, configure each host with a disposable PostgreSQL store and run the [local probes](../README.md#run-locally) before starting the database, while it is running and after stopping it. Expect liveness to stay at 200 while readiness changes from 503 to 200 and back to 503. Keep live services out of this exercise.
 
+### Account and identity checks
+
+Run the full suite with Docker running. [Integration fixtures](../tests/Integration/GymOneFitness.IntegrationTests) own their PostgreSQL containers. Keep local application databases out of the test setup.
+
+| Question | Evidence in the suite |
+| --- | --- |
+| Are migrations and seeds repeatable? | `UsersPersistenceTests` and `IdentityPersistenceTests` check the separate schemas, repeat execution and rollback after a failed write. Changing the issuer must leave the original business row intact. |
+| Can the authority issue and revoke credentials? | `IdentityAuthorityTests` exercises discovery, both code flows, bad redirects and PKCE, refresh rotation, replay, host restart and session-specific logout. |
+| Can an invalid caller learn anything about a business account? | `AccountReadAuthenticationTests` verifies 401 before a store query. `AccountReadDenialTests` checks that wrong roles, missing records and suspended mappings receive the same 403 refusal fields apart from the request trace ID. |
+| Does the authorised response match the client contract? | `AccountReadSuccessTests` and `AccountContractConformanceTests` check the opaque ID, ignored selectors, headers, failure bodies and emitted document against the [fixture](../tests/Integration/GymOneFitness.IntegrationTests/Fixtures/README.md). |
+
+The [API test host](../tests/Integration/GymOneFitness.IntegrationTests/AccountApiTestSupport.cs) uses controlled signing keys, issuer metadata and time. The authority suite exercises Duende separately. Record a real client callback and account read in Foundation Test before claiming end-to-end compatibility.
+
 ## C# and repository conventions
 
 - Pin the SDK in `global.json`. Centralise package versions in `Directory.Packages.props` and common settings in `Directory.Build.props`. Enable nullable reference types and treat compiler warnings as errors.
@@ -37,7 +50,9 @@ For an outage exercise, configure each host with a disposable PostgreSQL store a
 
 ## Changes and releases
 
-Use Conventional Commits on one issue branch per ticket. Follow the [engineering handoff](../.github/ENGINEERING.md). Squash approved feature PRs into dev. Promote pinned releases to test after independent review. Production promotion to main requires explicit owner approval. Run the following checks.
+Use Conventional Commits on one issue branch per ticket. Follow the [engineering handoff](../.github/ENGINEERING.md). [Quality](../.github/workflows/quality.yml) and [Compose](../.github/workflows/compose.yml) run on pull requests and pushes to `dev`. The [engineering workflow](../.github/workflows/engineering.yml) checks metadata separately. Check the [release policy and implementation gaps](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/release-manifests.md#implementation-status) before any promotion. If the checker cannot represent the approved path, stop and record the mismatch. Production promotion to `main` needs explicit owner approval.
+
+The complete delivery plan also calls for these checks:
 
 1. Check formatting, restore, build and run relevant test suites. Scan for exposed secrets and vulnerable dependencies. Check OpenAPI compatibility.
 2. Validate migrations against a clean database and a representative prior schema. Review destructive changes and test recovery. Keep older clients and the prior application release compatible during rollout.

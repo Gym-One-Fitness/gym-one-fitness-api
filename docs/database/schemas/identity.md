@@ -2,9 +2,9 @@
 
 [Database guide](../README.md) · AUTH-001 · AUTH-006 · AUTH-014 · APP-005 · APP-006
 
-Propose a separate PostgreSQL database named `gym_one_identity`. Generate physical tables from the selected ASP.NET Core Identity and Duende EF stores. Compare generated keys, lengths, constraints and indexes against this logical mapping before accepting the first migration. Business table defaults do not apply.
+The authority uses `gym_one_identity`. ASP.NET Core Identity and the Duende EF operational store own the [physical migrations](../migrations.md#foundation-migrations). Business table defaults do not apply. The [host](../../../src/Hosts/GymOneFitness.IdentityServer/Program.cs) builds client and resource registrations in memory from configuration. The `configuration` schema below remains an option.
 
-**Foundation implementation · API #7.** The local authority uses `IdentityDatabaseContext` in schema `identity` with migration `20261224174043_InitialIdentity` and `OperationalDatabaseContext` in schema `operational` with migration `20261224174044_InitialOperational`, each with its own migration history table in `gym_one_identity`. The fictional seed creates one verified ASP.NET Core Identity user with subject `fictional-foundation-user` and only the `Customer` role; the `(issuer, subject)` pair maps through the business store to the API #5 account UUID without a cross-database foreign key or email matching. Configuration names, local client registrations, guarded seeding, migration commands and token policy are documented in the [API README](../../README.md#identity-authority).
+The opt-in fictional seed creates one verified ASP.NET Core Identity user with subject `fictional-foundation-user` and only the `Customer` role. The `(issuer, subject)` pair maps through the business store to the [account UUID](users.md) without a cross-database foreign key or email matching. See the [API README](../../../README.md#identity-authority) for configuration names, local client registrations, guarded seeding and token policy.
 
 | Proposed schema | Framework entities | Required behaviour |
 | --- | --- | --- |

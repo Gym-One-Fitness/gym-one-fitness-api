@@ -2,7 +2,7 @@
 
 **Design for review · 13 December 2026.** Start with [identity](schemas/identity.md), [users](schemas/users.md), [memberships](schemas/memberships.md) and [payments](schemas/payments.md). The [relationship diagram](relationships.md) traces an imported member through billing and booking.
 
-[ADR-0012](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0012-persistence.md) establishes PostgreSQL, EF Core, Npgsql and module-owned schemas for business data. Table definitions below are proposed design inputs for migrations. The identity layout, hosting provider, recovery targets and provider-specific mappings still need confirmation. No database has been provisioned.
+[ADR-0012](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0012-persistence.md) establishes PostgreSQL, EF Core, Npgsql and module-owned business schemas. For v0.1, start with the [four Foundation migrations](migrations.md#foundation-migrations) and the [integration checks](../development.md#account-and-identity-checks). Compose creates two databases and runtime roles. The migrations create `users.users`, the `infrastructure` outbox tables and the framework tables in `identity` and `operational`; the runtime outbox grants are applied separately. The catalogue also describes future designs. Confirm actual tables against the migrations for the version you are operating.
 
 ## Design and operation
 
