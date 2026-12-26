@@ -116,8 +116,8 @@ public sealed partial class IdentityAuthorityOptionsValidator(IHostEnvironment e
             {
                 var mode = File.GetUnixFileMode(path);
                 if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0
-                    || (mode & (UnixFileMode.UserWrite | UnixFileMode.UserExecute))
-                        != (UnixFileMode.UserWrite | UnixFileMode.UserExecute))
+                    || (mode & (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
+                        != (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
                 {
                     return false;
                 }

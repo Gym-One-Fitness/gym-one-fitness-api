@@ -40,14 +40,12 @@ public sealed class IdentityDataProtectionTests(IdentityServerPostgresFixture fi
         await using (var host = new IdentityTestHost(
             fixture, files.CreateSettings(files.KeyDirectory, files.OtherCertificatePath)))
         {
-            var failure = await Record.ExceptionAsync(async () =>
-            {
-                using var client = host.Factory.CreateClient();
-                using var response = await client.GetAsync("/health/live");
-                var provider = host.Factory.Services.GetRequiredService<IDataProtectionProvider>();
-                provider.CreateProtector("gym-one-test-purpose").Unprotect(protectedValue);
-            });
-            Assert.NotNull(failure);
+            using var client = host.Factory.CreateClient();
+            using var response = await client.GetAsync("/health/live");
+            response.EnsureSuccessStatusCode();
+            var provider = host.Factory.Services.GetRequiredService<IDataProtectionProvider>();
+            Assert.ThrowsAny<CryptographicException>(() =>
+                provider.CreateProtector("gym-one-test-purpose").Unprotect(protectedValue));
         }
     }
 
@@ -75,6 +73,10 @@ public sealed class IdentityDataProtectionTests(IdentityServerPostgresFixture fi
                 UnixFileMode.UserRead | UnixFileMode.UserExecute
                 | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
             paths.Add(readOnly);
+            var writeOnly = Path.Combine(files.Root, "writeonly-keys");
+            Directory.CreateDirectory(writeOnly);
+            File.SetUnixFileMode(writeOnly, UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            paths.Add(writeOnly);
         }
 
         foreach (var path in paths)
@@ -88,6 +90,21 @@ public sealed class IdentityDataProtectionTests(IdentityServerPostgresFixture fi
             });
             Assert.Contains("Auth:DataProtectionKeysPath", failure.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain("relative-keys", failure.ToString(), StringComparison.Ordinal);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var path in paths)
+            {
+                if (path is not null
+                    && path.StartsWith(files.Root, StringComparison.Ordinal)
+                    && Directory.Exists(path))
+                {
+                    File.SetUnixFileMode(
+                        path,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
         }
     }
 }
@@ -110,6 +127,12 @@ internal sealed class TemporaryFiles : IDisposable
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         Directory.CreateDirectory(KeyDirectory);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                KeyDirectory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         WriteSigningCertificate(CertificatePath, "CN=GymOneFitness Test Signing");
         WriteSigningCertificate(OtherCertificatePath, "CN=GymOneFitness Other Test Signing");
     }
