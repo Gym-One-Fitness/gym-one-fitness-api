@@ -41,7 +41,7 @@ Use Conventional Commits on one issue branch per ticket. Follow the [engineering
 
 1. Check formatting, restore, build and run relevant test suites. Scan for exposed secrets and vulnerable dependencies. Check OpenAPI compatibility.
 2. Validate migrations against a clean database and a representative prior schema. Review destructive changes and test recovery. Keep older clients and the prior application release compatible during rollout.
-3. Build Docker images and deploy automatically to Test from the protected `test` branch using the verified revision workflow in [the README](../README.md#test-environment-deployment). Run smoke tests and exercise affected cross-client journeys. Run load tests before changes affecting capacity.
+3. Build Docker images and deploy automatically to Test from the protected `test` branch using the verified revision workflow in [the README](../README.md#test-environment-deployment). The `test` environment requires owner approval, and deployment checks readiness rather than full smoke tests; run smoke tests and exercise affected cross-client journeys separately. Run load tests before changes affecting capacity.
 4. Promote tested artefacts through a controlled production release. Verify service health, background work and reconciliation. Stop or roll back on unexpected behaviour.
 
 The full delivery pipeline, branch rules, environments and operational dashboards still need to be configured. Hosting, secrets infrastructure, recovery targets and the mobile automation tool remain open.

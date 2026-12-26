@@ -36,16 +36,48 @@ public sealed class IdentityDataProtectionTests(IdentityServerPostgresFixture fi
             var value = provider.CreateProtector("gym-one-test-purpose").Unprotect(protectedValue);
             Assert.Equal("fictional-payload", value);
         }
+
+        await using (var host = new IdentityTestHost(
+            fixture, files.CreateSettings(files.KeyDirectory, files.OtherCertificatePath)))
+        {
+            var failure = await Record.ExceptionAsync(async () =>
+            {
+                using var client = host.Factory.CreateClient();
+                using var response = await client.GetAsync("/health/live");
+                var provider = host.Factory.Services.GetRequiredService<IDataProtectionProvider>();
+                provider.CreateProtector("gym-one-test-purpose").Unprotect(protectedValue);
+            });
+            Assert.NotNull(failure);
+        }
     }
 
     [Fact]
-    public async Task NonDevelopmentDataProtectionRequiresExistingAbsoluteDirectory()
+    public async Task NonDevelopmentDataProtectionRequiresExistingAbsoluteProtectedDirectory()
     {
         await fixture.ResetAsync();
         await fixture.MigrateAsync();
         using var files = new TemporaryFiles();
+        var paths = new List<string?> { null, "relative-keys", Path.Combine(files.Root, "missing-keys") };
+        if (!OperatingSystem.IsWindows())
+        {
+            var unprotected = Path.Combine(files.Root, "unprotected-keys");
+            Directory.CreateDirectory(unprotected);
+            File.SetUnixFileMode(
+                unprotected,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
+            paths.Add(unprotected);
+            var readOnly = Path.Combine(files.Root, "readonly-keys");
+            Directory.CreateDirectory(readOnly);
+            File.SetUnixFileMode(
+                readOnly,
+                UnixFileMode.UserRead | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+            paths.Add(readOnly);
+        }
 
-        foreach (var path in new[] { null, "relative-keys", Path.Combine(files.Root, "missing-keys") })
+        foreach (var path in paths)
         {
             var settings = files.CreateSettings(dataProtectionKeysPath: path);
             await using var host = new IdentityTestHost(fixture, settings);
@@ -69,25 +101,39 @@ internal sealed class TemporaryFiles : IDisposable
         Root = Path.Combine(Path.GetTempPath(), "gym-one-dp-" + Guid.NewGuid().ToString("N"));
         KeyDirectory = Path.Combine(Root, "keys");
         CertificatePath = Path.Combine(Root, "signing.pfx");
+        OtherCertificatePath = Path.Combine(Root, "other-signing.pfx");
+        Directory.CreateDirectory(Root);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                Root,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         Directory.CreateDirectory(KeyDirectory);
-        WriteSigningCertificate();
+        WriteSigningCertificate(CertificatePath, "CN=GymOneFitness Test Signing");
+        WriteSigningCertificate(OtherCertificatePath, "CN=GymOneFitness Other Test Signing");
     }
 
     public string Root { get; }
     public string KeyDirectory { get; }
     public string CertificatePath { get; }
+    public string OtherCertificatePath { get; }
 
-    public IdentityServerTestSettings CreateSettings(string? dataProtectionKeysPath) => new()
+    public IdentityServerTestSettings CreateSettings(
+        string? dataProtectionKeysPath, string? signingCertificatePath = null)
     {
-        Environment = "Test",
-        Issuer = "https://issuer.gymonefitness.test",
-        SeedEnabled = false,
-        WebRedirectUri = "https://web.gymonefitness.test/oidc/callback",
-        WebPostLogoutRedirectUri = "https://web.gymonefitness.test/signed-out",
-        SigningCertificatePath = CertificatePath,
-        SigningCertificatePassword = password,
-        DataProtectionKeysPath = dataProtectionKeysPath
-    };
+        return new IdentityServerTestSettings
+        {
+            Environment = "Test",
+            Issuer = "https://issuer.gymonefitness.test",
+            SeedEnabled = false,
+            WebRedirectUri = "https://web.gymonefitness.test/oidc/callback",
+            WebPostLogoutRedirectUri = "https://web.gymonefitness.test/signed-out",
+            SigningCertificatePath = signingCertificatePath ?? CertificatePath,
+            SigningCertificatePassword = password,
+            DataProtectionKeysPath = dataProtectionKeysPath
+        };
+    }
 
     public IdentityServerTestSettings CreateSettings() => CreateSettings(KeyDirectory);
 
@@ -99,11 +145,11 @@ internal sealed class TemporaryFiles : IDisposable
         }
     }
 
-    private void WriteSigningCertificate()
+    private void WriteSigningCertificate(string path, string subject)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest(
-            "CN=GymOneFitness Test Signing",
+            subject,
             rsa,
             HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1);
@@ -112,6 +158,6 @@ internal sealed class TemporaryFiles : IDisposable
         using var certificate = request.CreateSelfSigned(
             DateTimeOffset.UtcNow.AddDays(-1),
             DateTimeOffset.UtcNow.AddDays(30));
-        File.WriteAllBytes(CertificatePath, certificate.Export(X509ContentType.Pfx, password));
+        File.WriteAllBytes(path, certificate.Export(X509ContentType.Pfx, password));
     }
 }
