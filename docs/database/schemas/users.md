@@ -2,6 +2,8 @@
 
 Schema `users` · REQ-007 · REQ-008 · AUTH-006 · DAT-003 · [Catalogue](../README.md)
 
+The [first business migration](../migrations.md#foundation-migrations) creates only `users.users` from this catalogue. [UserConfiguration](../../../src/Modules/GymOneFitness.Users/Infrastructure/Persistence/UserConfiguration.cs) enforces a unique, non-blank issuer and subject pair, `active` or `suspended` status and a positive version. Only an active mapping can yield the [account ID](../../../README.md#protected-account-read). Profiles, claims and the remaining relationships are planned.
+
 ## Tables
 
 Apply [common columns and types](../conventions.md) to every row below. A trailing `?` marks a nullable field.
