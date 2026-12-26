@@ -22,6 +22,8 @@ public sealed class IdentityAuthorityOptions
     public string? SigningCertificatePath { get; set; }
 
     public string? SigningCertificatePassword { get; set; }
+
+    public string? DataProtectionKeysPath { get; set; }
 }
 
 public sealed class IdentityClientOptions
@@ -83,6 +85,22 @@ public sealed partial class IdentityAuthorityOptionsValidator(IHostEnvironment e
                 || !File.Exists(options.SigningCertificatePath)))
         {
             errors.Add("Auth:SigningCertificatePath must point to a protected signing certificate outside Development.");
+        }
+
+        if (!environment.IsDevelopment())
+        {
+            if (string.IsNullOrWhiteSpace(options.DataProtectionKeysPath)
+                || !Path.IsPathFullyQualified(options.DataProtectionKeysPath)
+                || !Directory.Exists(options.DataProtectionKeysPath))
+            {
+                errors.Add("Auth:DataProtectionKeysPath must point to a protected directory outside Development.");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(options.DataProtectionKeysPath)
+            && (!Path.IsPathFullyQualified(options.DataProtectionKeysPath)
+                || !Directory.Exists(options.DataProtectionKeysPath)))
+        {
+            errors.Add("Auth:DataProtectionKeysPath must point to an existing absolute directory.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

@@ -1,0 +1,112 @@
+name: Deploy Test
+
+on:
+  push:
+    branches: [test]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-test-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet build --no-restore
+      - run: dotnet test --no-build
+
+  build-publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - host: Api
+            image: api
+          - host: IdentityServer
+            image: identity
+          - host: Worker
+            image: worker
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and publish image
+        env:
+          REGISTRY: ghcr.io
+          IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "${{ github.actor }}" --password-stdin
+          docker build \
+            --build-arg HOST="${{ matrix.host }}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${IMAGE}:${GITHUB_SHA}" .
+          docker push "${IMAGE}:${GITHUB_SHA}"
+
+  deploy:
+    needs: build-publish
+    environment: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install pinned Railway CLI
+        run: npm install --global @railway/cli@5.91.2
+      - name: Deploy pinned images to Railway Test
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          REGISTRY: ghcr.io
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -n "$RAILWAY_TOKEN"
+          for pair in "api:api" "identity:identity" "worker:worker"; do
+            service=${pair%%:*}
+            image=${pair##*:}
+            expected="${REGISTRY}/${REPOSITORY}/${image}:${GITHUB_SHA}"
+            old_ids=$(railway deployment list --service "$service" --limit 100 --json \
+              | jq -r '.[].id')
+            railway service source connect --image "$expected" --service "$service" --json >/dev/null
+            for attempt in $(seq 1 60); do
+              status=$(railway deployment list --service "$service" --limit 100 --json \
+                | jq -r --arg image "$expected" --arg old "$old_ids" '
+                  ($old | split("\n")) as $oldIds |
+                  [.[] | select(.meta.image == $image)
+                       | select((.id as $id | $oldIds | index($id)) == null)][0].status // ""')
+              case "$status" in
+                SUCCESS) break ;;
+                FAILED|CRASHED|REMOVED)
+                  echo "Deployment for ${service} ended with ${status}." >&2
+                  exit 1
+                  ;;
+              esac
+              if [ "$attempt" -eq 60 ]; then
+                echo "Timed out waiting for ${service} deployment." >&2
+                exit 1
+              fi
+              sleep 5
+            done
+            echo "${service} deployed ${GITHUB_SHA}."
+          done

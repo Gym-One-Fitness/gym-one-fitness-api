@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -37,7 +38,22 @@ public sealed class Program
         }
 
         builder.Logging.AddRedactedStructuredLogging();
-        builder.Services.AddDataProtection().SetApplicationName("GymOneFitness.IdentityServer");
+        var signingCertificate = builder.Environment.IsDevelopment()
+            ? null
+            : LoadSigningCertificate(builder.Configuration);
+        var dataProtection = builder.Services
+            .AddDataProtection()
+            .SetApplicationName("GymOneFitness.IdentityServer");
+        var dataProtectionKeysPath = builder.Configuration["Auth:DataProtectionKeysPath"];
+        if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+        {
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+            if (signingCertificate is not null)
+            {
+                dataProtection.ProtectKeysWithCertificate(signingCertificate);
+            }
+        }
+
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         builder.Services.AddSingleton<IValidateOptions<IdentityAuthorityOptions>, IdentityAuthorityOptionsValidator>();
         builder.Services.AddSingleton<IValidateOptions<IdentitySeedOptions>, IdentitySeedOptionsValidator>();
@@ -84,25 +100,7 @@ public sealed class Program
         }
         else
         {
-            var path = builder.Configuration["Auth:SigningCertificatePath"];
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-            {
-                throw new InvalidOperationException(
-                    "Auth:SigningCertificatePath must point to a protected signing certificate outside Development.");
-            }
-
-            X509Certificate2 certificate;
-            try
-            {
-                certificate = X509CertificateLoader.LoadPkcs12FromFile(
-                    path, builder.Configuration["Auth:SigningCertificatePassword"]);
-            }
-            catch (Exception)
-            {
-                throw new InvalidOperationException("The configured signing certificate could not be loaded.");
-            }
-
-            identityServer.AddSigningCredential(certificate);
+            identityServer.AddSigningCredential(signingCertificate!);
         }
 
         identityServer.AddAspNetIdentity<ApplicationUser>();
@@ -181,5 +179,25 @@ public sealed class Program
         app.MapAccountEndpoints();
         app.MapHostHealth();
         app.Run();
+    }
+
+    private static X509Certificate2 LoadSigningCertificate(IConfiguration configuration)
+    {
+        var path = configuration["Auth:SigningCertificatePath"];
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            throw new InvalidOperationException(
+                "Auth:SigningCertificatePath must point to a protected signing certificate outside Development.");
+        }
+
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12FromFile(
+                path, configuration["Auth:SigningCertificatePassword"]);
+        }
+        catch (Exception)
+        {
+            throw new InvalidOperationException("The configured signing certificate could not be loaded.");
+        }
     }
 }
