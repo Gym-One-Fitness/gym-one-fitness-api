@@ -273,6 +273,9 @@ internal sealed class IdentityServerTestSettings
     public string MobilePostLogoutRedirectUri { get; init; } = "gymonefitness://oidc/signed-out";
     public string WebRedirectUri { get; init; } = "http://localhost:3000/oidc/callback";
     public string WebPostLogoutRedirectUri { get; init; } = "http://localhost:3000/signed-out";
+    public string? SigningCertificatePath { get; init; }
+    public string? SigningCertificatePassword { get; init; }
+    public string? DataProtectionKeysPath { get; init; }
 
     public static IdentityServerTestSettings Create(
         string? issuer = null, string? environment = null, bool? seedEnabled = null, string? seedPassword = null) =>
@@ -296,7 +299,8 @@ internal sealed class IdentityTestHost : IAsyncDisposable
         {
             builder.UseEnvironment(settings.Environment);
             builder.ConfigureAppConfiguration((_, config) =>
-                config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                var values = new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Identity"] = fixture.ConnectionString,
                     ["Auth:Issuer"] = settings.Issuer,
@@ -311,7 +315,34 @@ internal sealed class IdentityTestHost : IAsyncDisposable
                     ["Auth:Web:PostLogoutRedirectUris:0"] = settings.WebPostLogoutRedirectUri,
                     ["Seed:Enabled"] = settings.SeedEnabled ? "true" : "false",
                     ["Seed:Password"] = settings.SeedPassword
-                }));
+                };
+                if (settings.SigningCertificatePath is not null)
+                {
+                    values["Auth:SigningCertificatePath"] = settings.SigningCertificatePath;
+                    values["Auth:SigningCertificatePassword"] = settings.SigningCertificatePassword;
+                }
+                else if (settings.Environment == "Production")
+                {
+                    values["Auth:SigningCertificatePath"] = "/nonexistent/fictional-signing.pfx";
+                }
+
+                if (settings.DataProtectionKeysPath is not null)
+                {
+                    values["Auth:DataProtectionKeysPath"] = settings.DataProtectionKeysPath;
+                }
+
+                config.AddInMemoryCollection(values);
+            });
+            if (settings.SigningCertificatePath is not null)
+            {
+                builder.UseSetting("Auth:SigningCertificatePath", settings.SigningCertificatePath);
+                builder.UseSetting("Auth:SigningCertificatePassword", settings.SigningCertificatePassword);
+            }
+            if (settings.DataProtectionKeysPath is not null)
+            {
+                builder.UseSetting("Auth:DataProtectionKeysPath", settings.DataProtectionKeysPath);
+            }
+
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<TimeProvider>();
@@ -319,14 +350,6 @@ internal sealed class IdentityTestHost : IAsyncDisposable
                 services.AddSingleton<ILoggerProvider>(
                     new RedactedStructuredConsoleLoggerProvider(emittedLogs, Clock));
             });
-            if (settings.Environment == "Production")
-            {
-                builder.ConfigureAppConfiguration((_, config) =>
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Auth:SigningCertificatePath"] = "/nonexistent/fictional-signing.pfx"
-                    }));
-            }
         });
     }
 

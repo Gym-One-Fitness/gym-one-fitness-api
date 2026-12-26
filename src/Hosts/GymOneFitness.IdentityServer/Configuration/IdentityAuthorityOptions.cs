@@ -22,6 +22,8 @@ public sealed class IdentityAuthorityOptions
     public string? SigningCertificatePath { get; set; }
 
     public string? SigningCertificatePassword { get; set; }
+
+    public string? DataProtectionKeysPath { get; set; }
 }
 
 public sealed class IdentityClientOptions
@@ -85,7 +87,83 @@ public sealed partial class IdentityAuthorityOptionsValidator(IHostEnvironment e
             errors.Add("Auth:SigningCertificatePath must point to a protected signing certificate outside Development.");
         }
 
+        if (!environment.IsDevelopment())
+        {
+            if (!IsProtectedDirectory(options.DataProtectionKeysPath))
+            {
+                errors.Add("Auth:DataProtectionKeysPath must point to a protected directory outside Development.");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(options.DataProtectionKeysPath)
+            && !IsProtectedDirectory(options.DataProtectionKeysPath))
+        {
+            errors.Add("Auth:DataProtectionKeysPath must point to an existing absolute directory.");
+        }
+
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static bool IsProtectedDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+        {
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var mode = File.GetUnixFileMode(path);
+                if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0
+                    || (mode & (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
+                        != (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
+                {
+                    return false;
+                }
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        var probe = Path.Combine(path, ".gymone-write-probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(probe);
+            }
+            catch (IOException)
+            {
+                // The probe is best-effort and must not mask the validation result.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // The probe is best-effort and must not mask the validation result.
+            }
+        }
     }
 
     private static void ValidateClient(
