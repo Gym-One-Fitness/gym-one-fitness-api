@@ -43,7 +43,7 @@ deploy/
 .github/workflows/
 ```
 
-The tree above describes the target. The [current solution](../GymOneFitness.slnx) contains three hosts, two building blocks and the Facilities and Users modules. The [worker](../src/Hosts/GymOneFitness.Worker/Program.cs) registers the modules and health probes. Durable delivery belongs to [API #10](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/10). Keep ClubManager formats in the planned migration tool. See the [business module map](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/architecture.md#api-modules) for later capabilities.
+The tree above describes the target. The [current solution](../GymOneFitness.slnx) contains three hosts, two building blocks and the Facilities and Users modules. The [worker](../src/Hosts/GymOneFitness.Worker/Program.cs) registers the modules, health probes and the [durable outbox poller](../src/Hosts/GymOneFitness.Worker/Outbox/OutboxPoller.cs) delivered in [API #10](https://github.com/Gym-One-Fitness/gym-one-fitness-api/issues/10). The production handler registry is empty; only the isolated integration fixture registers a fictional test destination. Keep ClubManager formats in the planned migration tool. See the [business module map](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/docs/architecture.md#api-modules) for later capabilities.
 
 Keep shared code small. SharedKernel holds stable common primitives, Infrastructure provides technical services and Presentation defines HTTP conventions. Business policies belong to the owning module. Hosts compose implementations. Modules never reference hosts.
 

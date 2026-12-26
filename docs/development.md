@@ -20,10 +20,10 @@ Run the full suite with Docker running. [Integration fixtures](../tests/Integrat
 | --- | --- |
 | Are migrations and seeds repeatable? | `UsersPersistenceTests` and `IdentityPersistenceTests` check the separate schemas, repeat execution and rollback after a failed write. Changing the issuer must leave the original business row intact. |
 | Can the authority issue and revoke credentials? | `IdentityAuthorityTests` exercises discovery, both code flows, bad redirects and PKCE, refresh rotation, replay, host restart and session-specific logout. |
-| Can an invalid caller learn anything about a business account? | `AccountReadAuthenticationTests` verifies 401 before a store query. `AccountReadDenialTests` checks that wrong roles, missing records and suspended mappings receive indistinguishable 403 responses. |
+| Can an invalid caller learn anything about a business account? | `AccountReadAuthenticationTests` verifies 401 before a store query. `AccountReadDenialTests` checks that wrong roles, missing records and suspended mappings receive the same 403 refusal fields apart from the request trace ID. |
 | Does the authorised response match the client contract? | `AccountReadSuccessTests` and `AccountContractConformanceTests` check the opaque ID, ignored selectors, headers, failure bodies and emitted document against the [fixture](../tests/Integration/GymOneFitness.IntegrationTests/Fixtures/README.md). |
 
-The [API test host](../tests/Integration/GymOneFitness.IntegrationTests/AccountApiTestSupport.cs) uses controlled signing keys, issuer metadata and time. The authority suite exercises Duende separately. Record a real client callback and account read in staging before claiming end-to-end compatibility.
+The [API test host](../tests/Integration/GymOneFitness.IntegrationTests/AccountApiTestSupport.cs) uses controlled signing keys, issuer metadata and time. The authority suite exercises Duende separately. Record a real client callback and account read in Foundation Test before claiming end-to-end compatibility.
 
 ## C# and repository conventions
 

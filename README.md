@@ -144,7 +144,7 @@ To run without Compose, free the three ports and complete the build. Supply the 
 ```sh
 ASPNETCORE_ENVIRONMENT=Development Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Api -- --urls http://127.0.0.1:5100
 ASPNETCORE_ENVIRONMENT=Development dotnet run --no-build --project src/Hosts/GymOneFitness.IdentityServer -- --urls http://127.0.0.1:5101
-Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Worker -- --urls http://127.0.0.1:5102
+ASPNETCORE_ENVIRONMENT=Development Gym__TimeZone=Europe/London dotnet run --no-build --project src/Hosts/GymOneFitness.Worker -- --urls http://127.0.0.1:5102
 ```
 
 Keep the probes on a private network. Check each port using the following example for the API.

@@ -8,7 +8,7 @@ The [Compose environment](../../README.md#start-with-docker-compose) uses Postgr
 
 ## Proposed deployment
 
-Plan for a PostgreSQL server per environment with two databases. Verify major version, required extensions, access, cost, capacity and recovery before provisioning. [Docs #7](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/issues/7) identifies Railway for Foundation staging. The [Azure pilot proposal](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0009-cloud-hosting.md) concerns a separate hosting decision.
+Plan for a PostgreSQL server per environment with two databases. Verify major version, required extensions, access, cost, capacity and recovery before provisioning. [Docs #7](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/issues/7) identifies Railway for Foundation Test. The [Azure pilot proposal](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/architecture-decisions/0009-cloud-hosting.md) concerns a separate hosting decision.
 
 ```mermaid
 flowchart LR

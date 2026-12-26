@@ -8,6 +8,7 @@ After a [Debug build](../../README.md#clean-build-and-checks), use the EF Core 1
 
 ```sh
 dotnet ef migrations list --no-connect --no-build --context UsersDbContext --project src/Modules/GymOneFitness.Users
+dotnet ef migrations list --no-connect --no-build --context OutboxDbContext --project src/BuildingBlocks/GymOneFitness.Infrastructure
 dotnet ef migrations list --no-connect --no-build --context IdentityDatabaseContext --project src/Hosts/GymOneFitness.IdentityServer
 dotnet ef migrations list --no-connect --no-build --context OperationalDatabaseContext --project src/Hosts/GymOneFitness.IdentityServer
 ```
@@ -17,10 +18,11 @@ dotnet ef migrations list --no-connect --no-build --context OperationalDatabaseC
 | Database | Context and migration | History table |
 | --- | --- | --- |
 | `gym_one_fitness` | [UsersDbContext · 20261224153415_InitialCreate](../../src/Modules/GymOneFitness.Users/Infrastructure/Persistence/Migrations/20261224153415_InitialCreate.cs) | `users.__ef_migrations_history` |
+| `gym_one_fitness` | [OutboxDbContext · 20261225190942_DurableOutbox](../../src/BuildingBlocks/GymOneFitness.Infrastructure/Outbox/Migrations/20261225190942_DurableOutbox.cs) | `infrastructure.__ef_migrations_history` |
 | `gym_one_identity` | [IdentityDatabaseContext · 20261224174043_InitialIdentity](../../src/Hosts/GymOneFitness.IdentityServer/Data/Migrations/Identity/20261224174043_InitialIdentity.cs) | `identity.__ef_migrations_history` |
 | `gym_one_identity` | [OperationalDatabaseContext · 20261224174044_InitialOperational](../../src/Hosts/GymOneFitness.IdentityServer/Data/Migrations/Operational/20261224174044_InitialOperational.cs) | `operational.__ef_migrations_history` |
 
-For a fresh, disposable local target, check `ConnectionStrings__Business` and `ConnectionStrings__Identity` point to the intended databases before applying anything. The design-time factories default to localhost if a setting is absent. Use temporary migration credentials, separate from the services. With the business target verified, run `dotnet ef database update --context UsersDbContext --project src/Modules/GymOneFitness.Users`. Follow the [identity instructions](../../README.md#identity-authority) for the two identity contexts. Check the three histories and the runtime permissions separately. Stop on a mismatch.
+For a fresh, disposable local target, check `ConnectionStrings__Business` and `ConnectionStrings__Identity` point to the intended databases before applying anything. The design-time factories default to localhost if a setting is absent. Use temporary migration credentials, separate from the services. With the business target verified, run `dotnet ef database update --context UsersDbContext --project src/Modules/GymOneFitness.Users`, then apply the [outbox migration and grants](../../README.md#durable-outbox-delivery) for `OutboxDbContext`. Follow the [identity instructions](../../README.md#identity-authority) for the two identity contexts. Check all four histories and the runtime permissions separately. Stop on a mismatch. The Worker waits for both the outbox tables and grants before polling.
 
 ### Why a migrated database can still deny access
 
