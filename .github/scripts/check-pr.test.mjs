@@ -36,7 +36,14 @@ test('Deploy Test Railway CLI commands use live-confirmed Test project and envir
   assert.equal(sourceConnects.length, 1);
   assert.match(sourceConnects[0], /--project "\$RAILWAY_PROJECT_ID"/);
   assert.match(sourceConnects[0], /--environment "\$RAILWAY_ENVIRONMENT_ID"/);
-  assert.match(workflow, /Railway-Preflight: only/);
+  assert.match(
+    workflow,
+    /  railway-preflight:\n    if: "contains\(github\.event\.head_commit\.message, 'Railway-Preflight: only'\)"/,
+  );
+  assert.match(
+    workflow,
+    /  build-publish:\n    if: "!contains\(github\.event\.head_commit\.message, 'Railway-Preflight: only'\)"/,
+  );
 });
 
 test('branch, destination and issue must agree', () => {
