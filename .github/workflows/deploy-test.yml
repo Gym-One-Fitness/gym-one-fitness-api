@@ -43,7 +43,7 @@ jobs:
           import json
           import os
 
-          project_id = "872e7201-35f6-4fcc-abed-38db04fdf6ce"
+          project_id = "872e7201-35f6-4fcc-bffd-31b593765e50"
           environment_id = "476b9148-f6db-4628-b2c2-46582624009b"
           api_service_id = "7fef277c-bf3f-4bcc-a9f5-a123ca37f560"
           token = os.environ.get("RAILWAY_TOKEN")
