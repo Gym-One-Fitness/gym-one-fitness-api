@@ -1,0 +1,40 @@
+#!/bin/sh
+# Install a reviewed copy under .git/hooks so it also runs on older branches.
+set -eu
+fail() { echo "Gym One push refused: $*" >&2; exit 1; }
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/dev|refs/heads/test|refs/heads/main) fail "use a reviewed pull request for $remote_ref" ;;
+    refs/heads/*) ;;
+    *) fail "use the owner release process for other refs" ;;
+  esac
+  branch=${remote_ref#refs/heads/}
+  echo "$branch" | grep -Eq '^(feature|fix|refactor|docs|testing|chore|hotfix)/[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$' || fail "expected type/123-description"
+  [ "$local_sha" != "$zero" ] || fail "delete merged branches through GitHub"
+  [ "$(git symbolic-ref --quiet HEAD)" = "$remote_ref" ] || fail "push only the current issue branch"
+  [ "$local_sha" = "$(git rev-parse HEAD)" ] || fail "push the current revision"
+  if [ "$remote_sha" != "$zero" ]; then
+    git merge-base --is-ancestor "$remote_sha" "$local_sha" || fail "non-fast-forward update"
+  fi
+  base=$(git merge-base refs/remotes/origin/dev "$local_sha") || fail "fetch origin/dev first"
+  commits=$(git rev-list "$base..$local_sha")
+  [ -n "$commits" ] || fail "no issue changes"
+  for sha in $commits; do
+    trailers=$(git show -s --format='%B' "$sha" | tr -d '\r' | awk '
+      function flush() { if (block != "") { last = block; count++; block = "" } }
+      NF == 0 { flush(); next }
+      { block = (block == "" ? $0 : block "\n" $0) }
+      END { flush(); if (count < 2) exit 2; print last }
+    ') || fail "Commit needs a final trailer block after the message on $sha"
+    if printf '%s\n' "$trailers" | grep -Ev '^[A-Za-z0-9-]+: .+$' | grep -q .; then
+      fail "final block must contain only trailers on $sha"
+    fi
+    [ "$(printf '%s\n' "$trailers" | grep -Eic '^ai-audit: ')" -eq 1 ] || fail "missing or duplicate AI-Audit trailer on $sha"
+    [ "$(printf '%s\n' "$trailers" | grep -c '^AI-Audit: ')" -eq 1 ] || fail "missing or duplicate AI-Audit trailer on $sha"
+    printf '%s\n' "$trailers" | grep -Eq '^AI-Audit: AI-[0-9]{4}-[0-9]{4}$' || fail "missing or invalid audit ID on $sha"
+    [ "$(printf '%s\n' "$trailers" | grep -Eic '^ai-agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
+    [ "$(printf '%s\n' "$trailers" | grep -c '^AI-Agent: ')" -eq 1 ] || fail "missing or duplicate AI-Agent trailer on $sha"
+    printf '%s\n' "$trailers" | grep -Eq '^AI-Agent: .*[^[:space:]]' || fail "missing or duplicate AI-Agent trailer on $sha"
+  done
+done

@@ -1,0 +1,20 @@
+name: Local Compose smoke test
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check clean start, database isolation, persistence and teardown
+        run: ./deploy/local/smoke.sh

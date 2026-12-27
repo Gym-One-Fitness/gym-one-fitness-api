@@ -1,0 +1,145 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Gym One Fitness API",
+    "version": "1.0.0",
+    "description": "Approved minimal v0.1 Foundation account contract. Use fictional accounts only. API #8 verifies runtime behaviour; clients pin a recorded docs revision."
+  },
+  "paths": {
+    "/api/v1/account": {
+      "get": {
+        "operationId": "getCurrentAccount",
+        "summary": "Read the signed-in account",
+        "description": "Resolve the validated issuer and subject on the server and check current access. No account selector or membership is required.",
+        "security": [{ "gymAccessToken": [] }],
+        "responses": {
+          "200": {
+            "description": "Returns only the opaque accountId for the authenticated caller, with Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/NoStore" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CurrentAccount" },
+                "example": { "accountId": "01a27100-0000-7000-8000-000000000001" }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid bearer token; RFC 9457 body with Cache-Control: no-store and a Bearer challenge.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/NoStore" },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": { "type": "string", "const": "Bearer" }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationRequired" },
+                "example": {
+                  "type": "https://api.gymonefitness.co.uk/errors/authentication-required",
+                  "title": "Sign-in required",
+                  "status": 401,
+                  "code": "AUTHENTICATION_REQUIRED",
+                  "detail": "Sign in to view your account.",
+                  "traceId": "16870fc6a99941a294727d26c550aeb1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Valid token without current account access; RFC 9457 body with Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/NoStore" }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/AccountAccessDenied" },
+                "example": {
+                  "type": "https://api.gymonefitness.co.uk/errors/account-access-denied",
+                  "title": "Access denied",
+                  "status": 403,
+                  "code": "ACCOUNT_ACCESS_DENIED",
+                  "detail": "You do not have permission to view this account.",
+                  "traceId": "102d7dc690ca440a910f9814745e25b8"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "gymAccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Gym API access token issued by the trusted Duende authority."
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "Prevents caching or storing account responses, including errors.",
+        "required": true,
+        "schema": { "type": "string", "const": "no-store" }
+      }
+    },
+    "schemas": {
+      "CurrentAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "maxProperties": 1,
+        "required": ["accountId"],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Opaque gym user identifier, stable across clients and linked sign-in methods within this environment."
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "title", "status", "code", "detail", "traceId"],
+        "properties": {
+          "type": { "type": "string", "format": "uri" },
+          "title": { "type": "string", "minLength": 1 },
+          "status": { "type": "integer" },
+          "code": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string", "minLength": 1 },
+          "traceId": { "type": "string", "minLength": 1 }
+        }
+      },
+      "AuthenticationRequired": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ProblemDetails" },
+          {
+            "type": "object",
+            "properties": {
+              "type": { "const": "https://api.gymonefitness.co.uk/errors/authentication-required" },
+              "status": { "const": 401 },
+              "code": { "const": "AUTHENTICATION_REQUIRED" }
+            }
+          }
+        ]
+      },
+      "AccountAccessDenied": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ProblemDetails" },
+          {
+            "type": "object",
+            "properties": {
+              "type": { "const": "https://api.gymonefitness.co.uk/errors/account-access-denied" },
+              "status": { "const": 403 },
+              "code": { "const": "ACCOUNT_ACCESS_DENIED" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
