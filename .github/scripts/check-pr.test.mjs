@@ -20,6 +20,25 @@ const issueUrl = 'https://api.github.com/repos/' + repo + '/issues/7';
 const pr = { head: { ref: 'feature/7-example', sha: head, repo: { full_name: repo } }, base: { ref: 'dev' }, body, number: 7, html_url: 'https://github.com/' + repo + '/pull/7', issue_url: issueUrl, draft: false, state: 'open', changed_files: 1 };
 const review = {user:{id:55795965}, author_association:'CONTRIBUTOR', issue_url: issueUrl, body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
 
+test('Deploy Test Railway CLI commands use live-confirmed Test project and environment context', () => {
+  const workflow = readFileSync('.github/workflows/deploy-test.yml', 'utf8');
+  assert.match(workflow, /RAILWAY_PROJECT_ID: 872e7201-35f6-4fcc-bffd-31b593765e50/);
+  assert.match(workflow, /RAILWAY_ENVIRONMENT_ID: 476b9148-f6db-4628-b2c2-46582624009b/);
+  const deployJob = workflow.split('\n  deploy:\n')[1];
+  assert.ok(deployJob, 'deploy job must exist');
+  const deploymentLists = deployJob.split('\n').filter(line => line.includes('railway deployment list'));
+  assert.ok(deploymentLists.length >= 2, 'expected initial and polling deployment list commands');
+  for (const line of deploymentLists) {
+    assert.match(line, /--project "\$RAILWAY_PROJECT_ID"/);
+    assert.match(line, /--environment "\$RAILWAY_ENVIRONMENT_ID"/);
+  }
+  const sourceConnects = deployJob.split('\n').filter(line => line.includes('railway service source connect'));
+  assert.equal(sourceConnects.length, 1);
+  assert.match(sourceConnects[0], /--project "\$RAILWAY_PROJECT_ID"/);
+  assert.match(sourceConnects[0], /--environment "\$RAILWAY_ENVIRONMENT_ID"/);
+  assert.match(workflow, /Railway-Preflight: only/);
+});
+
 test('branch, destination and issue must agree', () => {
   assert.equal(metadata(pr, repo).issue, '7');
   for (const ref of ['dev', 'feature/8-example', 'test/7-example', 'feature/7-']) {

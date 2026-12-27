@@ -142,6 +142,9 @@ jobs:
     environment: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      RAILWAY_PROJECT_ID: 872e7201-35f6-4fcc-bffd-31b593765e50
+      RAILWAY_ENVIRONMENT_ID: 476b9148-f6db-4628-b2c2-46582624009b
     steps:
       - name: Install pinned Railway CLI
         env:
@@ -173,11 +176,12 @@ jobs:
             service=${pair%%:*}
             tag=${pair##*:}
             expected="${REGISTRY}/${repository}:${tag}-${GITHUB_SHA}"
-            old_ids=$(railway deployment list --service "$service" --limit 100 --json \
-              | jq -r '.[].id')
-            railway service source connect --image "$expected" --service "$service" --json >/dev/null
+            deployments=$(railway deployment list --service "$service" --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --limit 100 --json)
+            old_ids=$(printf '%s' "$deployments" | jq -r '.[].id')
+            railway service source connect --image "$expected" --service "$service" --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --json >/dev/null
             for attempt in $(seq 1 60); do
-              status=$(railway deployment list --service "$service" --limit 100 --json \
+              current=$(railway deployment list --service "$service" --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --limit 100 --json)
+              status=$(printf '%s' "$current" \
                 | jq -r --arg image "$expected" --arg old "$old_ids" '
                   ($old | split("\n")) as $oldIds |
                   [.[] | select(.meta.image == $image)
