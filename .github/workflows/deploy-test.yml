@@ -27,7 +27,78 @@ jobs:
       - run: dotnet build --no-restore
       - run: dotnet test --no-build
 
+  railway-preflight:
+    if: "contains(github.event.head_commit.message, 'Railway-Preflight: only')"
+    needs: verify
+    environment: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Test token scope and API deployment lookup
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import http.client
+          import json
+          import os
+
+          project_id = "872e7201-35f6-4fcc-bffd-31b593765e50"
+          environment_id = "476b9148-f6db-4628-b2c2-46582624009b"
+          api_service_id = "7fef277c-bf3f-4bcc-a9f5-a123ca37f560"
+          token = os.environ.get("RAILWAY_TOKEN")
+          if not token:
+              raise SystemExit("Railway scope check: Test secret is missing.")
+
+          def query(stage, document, variables=None):
+              connection = http.client.HTTPSConnection("backboard.railway.com", timeout=15)
+              try:
+                  body = json.dumps({"query": document, "variables": variables or {}})
+                  connection.request("POST", "/graphql/v2", body, {
+                      "Content-Type": "application/json",
+                      "Project-Access-Token": token,
+                  })
+                  response = connection.getresponse()
+                  if response.status != 200:
+                      raise SystemExit(f"{stage}: Railway returned HTTP {response.status}.")
+                  result = json.load(response)
+              except (ValueError, OSError, http.client.HTTPException):
+                  raise SystemExit(f"{stage}: Railway HTTPS request or response failed.") from None
+              finally:
+                  connection.close()
+              if not isinstance(result, dict) or result.get("errors"):
+                  raise SystemExit(f"{stage}: Railway rejected the GraphQL query.")
+              data = result.get("data")
+              if not isinstance(data, dict):
+                  raise SystemExit(f"{stage}: Railway returned no query data.")
+              return data
+
+          scope = query(
+              "Railway scope check",
+              "query { projectToken { projectId environmentId } }",
+          ).get("projectToken")
+          if scope != {"projectId": project_id, "environmentId": environment_id}:
+              raise SystemExit("Railway scope check: token did not match the expected Test scope.")
+          print("Railway scope check: existing token matched the expected Test project and environment.",
+                flush=True)
+
+          deployments = query(
+              "Railway API deployment lookup",
+              "query ($input: DeploymentListInput!) { deployments(input: $input, first: 1) "
+              "{ edges { node { id } } } }",
+              {"input": {
+                  "projectId": project_id,
+                  "environmentId": environment_id,
+                  "serviceId": api_service_id,
+              }},
+          ).get("deployments")
+          if not isinstance(deployments, dict) or not isinstance(deployments.get("edges"), list):
+              raise SystemExit("Railway API deployment lookup: missing deployment list.")
+          print("Railway API deployment lookup: query succeeded.")
+          PY
+
   build-publish:
+    if: "!contains(github.event.head_commit.message, 'Railway-Preflight: only')"
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
