@@ -20,3 +20,5 @@ jobs:
       - run: dotnet format --verify-no-changes --no-restore
       - run: dotnet build --no-restore
       - run: dotnet test --no-build
+      - name: Run Railway deploy script tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
