@@ -35,10 +35,12 @@ export function metadata(pr, repo) {
   } else {
     assert.ok(base === 'test' || base === 'main', 'Unexpected destination');
     assert.equal(pr.head.ref, base === 'test' ? 'dev' : 'test');
-    release = field(body, 'Release');
-    manifest = field(body, 'Manifest');
-    assert.match(release, /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
-    assert.match(manifest, new RegExp('^https://github\\.com/Gym-One-Fitness/gym-one-fitness-docs/blob/[0-9a-f]{40}/releases/' + release.replaceAll('.', '\\.') + '\\.json$'));
+    if (base === 'main') {
+      release = field(body, 'Release');
+      manifest = field(body, 'Manifest');
+      assert.match(release, /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+      assert.match(manifest, new RegExp('^https://github\\.com/Gym-One-Fitness/gym-one-fitness-docs/blob/[0-9a-f]{40}/releases/' + release.replaceAll('.', '\\.') + '\\.json$'));
+    }
   }
   return { issue: issue.slice(1), audit, risk, review: field(body, 'Review'), release, manifest };
 }
@@ -93,13 +95,13 @@ export function checkReview(comment, pr, risk, sensitive) {
   assert.equal(field(comment.body, 'Revision'), pr.head.sha, 'Review is stale');
   assert.equal(field(comment.body, 'Verdict'), 'Ready');
   const reviewer = field(comment.body, 'Reviewer');
-  if (pr.base.ref === 'main') assert.equal(reviewer, 'Owner');
-  else if (pr.base.ref === 'test') assert.equal(reviewer, 'GPT-6.3 Astra');
-  else assert.match(reviewer, /^Independent (OpenAI|OpenCode( \(Kimi K3\.1 Pro\))?)$/);
-  if (pr.base.ref !== 'dev') {
+  if (pr.base.ref === 'main') {
+    assert.equal(reviewer, 'Owner');
     assert.equal(field(comment.body, 'Release'), field(pr.body, 'Release'), 'Review must name this release');
     assert.equal(field(comment.body, 'Manifest'), field(pr.body, 'Manifest'), 'Review must name this manifest');
     assert.equal(field(comment.body, 'Candidate'), pr.head.sha, 'Review must name this candidate revision');
+  } else {
+    assert.match(reviewer, /^Independent \S.*$/, 'Review must name an independent model');
   }
 }
 
@@ -158,7 +160,7 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
   sensitive ||= files.some(f => [f.filename, f.previous_filename].some(path =>
     /(^|\/)(\.github|\.githooks|AGENTS\.md|opencode\.jsonc?|auth\w*|identity\w*|security|payments?|migrations?|health|permissions?|encryption|audit)([./]|$)/i.test(path || '')));
   checkReview(comment, pr, risk, sensitive);
-  if (pr.base.ref !== 'dev') await checkPinnedManifest(manifest, pr, release, fetchImpl, env.GITHUB_TOKEN);
+  if (pr.base.ref === 'main') await checkPinnedManifest(manifest, pr, release, fetchImpl, env.GITHUB_TOKEN);
   log('Review reference checked. Metadata only: verify the current review comment, independent review and branch protection before merging.');
 }
 

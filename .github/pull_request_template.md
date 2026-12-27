@@ -17,4 +17,4 @@ Commands, results, CI links and remaining device or integration checks.
 Describe security, data, migration and compatibility impact. Explain recovery.
 
 ## Independent review
-Keep this PR in draft until implementation evidence is ready. Replace pending with a link to the independent review comment on this PR. Identify the reviewer, exact head SHA, tests and verdict. For promotions also provide Release and Manifest fields.
+Keep this PR in draft until implementation evidence is ready. Replace pending with a link to the independent review comment on this PR. Identify the reviewer, exact head SHA, tests and verdict. `dev` → `test` promotions do not require Release or Manifest fields; production `test` → `main` promotions must provide Release and Manifest fields.
