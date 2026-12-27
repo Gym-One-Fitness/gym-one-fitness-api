@@ -108,34 +108,55 @@ test('stale, untrusted or insufficient review fails', () => {
   checkReview(review,pr,'low',true);
   checkReview({...review,body:review.body.replace('OpenCode','OpenAI')},pr,'critical',true);
 });
-test('approved reviewers are accepted at every risk level and unapproved names are refused', () => {
+test('any independent model reviewer is accepted at every risk level', () => {
   const named = name => ({...review, body: review.body.replace('Independent OpenCode', name)});
   for (const risk of ['low','medium','high','critical']) {
-    for (const name of ['Independent OpenAI','Independent OpenCode','Independent OpenCode (Kimi K3.1 Pro)']) checkReview(named(name),pr,risk,true);
-    for (const name of ['Independent Gemini 4 Argon','Independent OpenCode (Gemini 4 Argon)','Independent OpenCode (Kimi K3.1 Pro) extra','Owner']) {
-      assert.throws(() => checkReview(named(name),pr,risk,true), name + ' at ' + risk);
+    for (const name of [
+      'Independent OpenAI',
+      'Independent OpenCode',
+      'Independent OpenCode (Kimi K3.1 Pro)',
+      'Independent Claude Opus 4',
+      'Independent Gemini 4 Argon',
+      'Independent custom/model:2026'
+    ]) {
+      checkReview(named(name), pr, risk, true);
+    }
+    for (const name of ['Owner', 'Independent', 'Independent ', 'OpenCode', 'GPT-6.3 Astra']) {
+      assert.throws(() => checkReview(named(name), pr, risk, true), name + ' at ' + risk);
     }
   }
 });
+
 const manifestUrl = 'https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/' + head + '/releases/v0.1.0.json';
 const bound = body => body + '\nRelease: v0.1.0\nManifest: ' + manifestUrl;
 const boundReview = who => ({...review, body: review.body.replace('Independent OpenCode', who) + '\nRelease: v0.1.0\nManifest: ' + manifestUrl + '\nCandidate: ' + head});
 
-test('promotions require sequential branches, pinned manifest and the correct reviewer', () => {
-  for (const [from,to,who] of [['dev','test','GPT-6.3 Astra'],['test','main','Owner']]) {
-    const release = {...pr,head:{...pr.head,ref:from},base:{ref:to},body:bound(pr.body)};
-    assert.throws(() => metadata({...pr,base:{ref:to},head:{...pr.head,ref:from}},repo));
-    metadata(release,repo);
-    assert.throws(() => metadata({...release,head:pr.head},repo));
-    assert.throws(() => checkReview(review,release,'critical',true));
-    checkReview(boundReview(who),release,'critical',true);
-  }
+test('test promotions accept dev without a manifest and any independent reviewer', () => {
+  const release = {...pr, head:{...pr.head, ref:'dev'}, base:{ref:'test'}, body:pr.body};
+  metadata(release, repo);
+  assert.throws(() => metadata({...release, head:{...pr.head, ref:'feature/7-example'}}, repo));
+  checkReview(
+    {...review, body: review.body.replace('Independent OpenCode', 'Independent Custom Model 42')},
+    release, 'critical', true);
+  assert.throws(() => checkReview({...review, body: review.body.replace('Independent OpenCode', 'Owner')}, release, 'critical', true));
 });
-test('a promotion manifest must be pinned, match the release and freeze the candidate', () => {
-  const release = {...pr,head:{...pr.head,ref:'dev'},base:{ref:'test'},body:bound(pr.body)};
-  metadata(release,repo);
-  assert.throws(() => metadata({...release,body:release.body.replace('releases/v0.1.0.json','release.md')},repo));
-  assert.throws(() => metadata({...release,body:release.body.replace('Release: v0.1.0','Release: v0.1.0-x.y')},repo));
+
+test('production promotions require sequential branches, pinned manifest and owner reviewer', () => {
+  const release = {...pr, head:{...pr.head, ref:'test'}, base:{ref:'main'}, body:bound(pr.body)};
+  metadata(release, repo);
+  assert.throws(() => metadata({...release, body:pr.body}, repo));
+  assert.throws(() => metadata({...release, body:bound(pr.body).replace('Release: v0.1.0','Release: v0.1.0-x.y')}, repo));
+  assert.throws(() => metadata({...release, head:{...pr.head, ref:'dev'}}, repo));
+  assert.throws(() => checkReview(review, release, 'critical', true));
+  checkReview(boundReview('Owner'), release, 'critical', true);
+  assert.throws(() => checkReview(boundReview('Independent OpenCode'), release, 'critical', true));
+});
+
+test('a production promotion manifest must be pinned, match the release and freeze the candidate', () => {
+  const release = {...pr, head:{...pr.head, ref:'test'}, base:{ref:'main'}, body:bound(pr.body)};
+  metadata(release, repo);
+  assert.throws(() => metadata({...release, body:release.body.replace('releases/v0.1.0.json','release.md')}, repo));
+  assert.throws(() => metadata({...release, body:release.body.replace('Release: v0.1.0','Release: v0.1.0-x.y')}, repo));
   const manifest = frozen => JSON.stringify({release:'v0.1.0', destination:'test', frozen});
   checkManifest(manifest({api: head, docs: 'b'.repeat(40)}), release, 'v0.1.0', 'test');
   assert.throws(() => checkManifest(manifest({docs: 'b'.repeat(40)}), release, 'v0.1.0', 'test'));
@@ -144,13 +165,14 @@ test('a promotion manifest must be pinned, match the release and freeze the cand
   assert.throws(() => checkManifest(JSON.stringify({release:'v0.1.0', destination:'main', frozen:{api:head}}), release, 'v0.1.0', 'test'));
   assert.throws(() => checkManifest('{ not json', release, 'v0.1.0', 'test'));
 });
-test('a promotion review must name the same release, manifest and candidate', () => {
-  const release = {...pr,head:{...pr.head,ref:'dev'},base:{ref:'test'},body:bound(pr.body)};
-  checkReview(boundReview('GPT-6.3 Astra'),release,'critical',true);
-  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace('Release: v0.1.0', 'Release: v0.1.1')},release,'critical',true));
-  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace(manifestUrl, manifestUrl.replace(head, 'c'.repeat(40)))},release,'critical',true));
-  assert.throws(() => checkReview({...boundReview('GPT-6.3 Astra'), body: boundReview('GPT-6.3 Astra').body.replace('Candidate: ' + head, 'Candidate: ' + 'd'.repeat(40))},release,'critical',true));
-  assert.throws(() => checkReview({...review, body: review.body.replace('Independent OpenCode', 'GPT-6.3 Astra')},release,'critical',true));
+
+test('a production promotion review must name the same release, manifest and candidate', () => {
+  const release = {...pr, head:{...pr.head, ref:'test'}, base:{ref:'main'}, body:bound(pr.body)};
+  checkReview(boundReview('Owner'), release, 'critical', true);
+  assert.throws(() => checkReview({...boundReview('Owner'), body: boundReview('Owner').body.replace('Release: v0.1.0', 'Release: v0.1.1')}, release, 'critical', true));
+  assert.throws(() => checkReview({...boundReview('Owner'), body: boundReview('Owner').body.replace(manifestUrl, manifestUrl.replace(head, 'c'.repeat(40)))}, release, 'critical', true));
+  assert.throws(() => checkReview({...boundReview('Owner'), body: boundReview('Owner').body.replace('Candidate: ' + head, 'Candidate: ' + 'd'.repeat(40))}, release, 'critical', true));
+  assert.throws(() => checkReview({...review, body: review.body.replace('Independent OpenCode', 'Owner')}, release, 'critical', true));
 });
 
 function jsonResponse(value) {
@@ -214,6 +236,66 @@ test('entry point validates a ready issue branch with a current trusted review',
     [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+  };
+  const logs = [];
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: line => logs.push(line) });
+    assert.match(logs.join('\n'), /Review reference checked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point validates a production promotion manifest from the pinned docs revision', async () => {
+  const eventPr = {
+    ...pr,
+    head: {...pr.head, ref: 'test'},
+    base: {ref: 'main'},
+    body: fullBody(pr.html_url + '#issuecomment-1234', '\nRelease: v0.1.0\nManifest: ' + manifestUrl),
+  };
+  const ownerReview = {
+    ...review,
+    body: [
+      'Reviewer: Owner',
+      'Revision: ' + head,
+      'Verdict: Ready',
+      'Release: v0.1.0',
+      'Manifest: ' + manifestUrl,
+      'Candidate: ' + head
+    ].join('\n')
+  };
+  const manifest = JSON.stringify({ release: 'v0.1.0', destination: 'main', frozen: { api: head } });
+  const { dir, env } = fixtureEnv(eventPr);
+  const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(ownerReview),
+    ['https://api.github.com/repos/Gym-One-Fitness/gym-one-fitness-docs/contents/releases/v0.1.0.json?ref=' + head]:
+      jsonResponse(manifest),
+  };
+  const logs = [];
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: line => logs.push(line) });
+    assert.match(logs.join('\n'), /Review reference checked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point accepts a manifest-free test promotion without fetching a manifest', async () => {
+  const eventPr = {
+    ...pr,
+    head: {...pr.head, ref: 'dev'},
+    base: {ref: 'test'},
+    body: fullBody(pr.html_url + '#issuecomment-1234'),
+  };
+  const { dir, env } = fixtureEnv(eventPr);
+  const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
     [api('issues/comments/1234')]: jsonResponse(review),
   };
