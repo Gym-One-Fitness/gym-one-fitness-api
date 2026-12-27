@@ -20,22 +20,17 @@ const issueUrl = 'https://api.github.com/repos/' + repo + '/issues/7';
 const pr = { head: { ref: 'feature/7-example', sha: head, repo: { full_name: repo } }, base: { ref: 'dev' }, body, number: 7, html_url: 'https://github.com/' + repo + '/pull/7', issue_url: issueUrl, draft: false, state: 'open', changed_files: 1 };
 const review = {user:{id:55795965}, author_association:'CONTRIBUTOR', issue_url: issueUrl, body:'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready'};
 
-test('Deploy Test Railway CLI commands use live-confirmed Test project and environment context', () => {
+test('Deploy Test uses direct Railway GraphQL script and preserves protected routing', () => {
   const workflow = readFileSync('.github/workflows/deploy-test.yml', 'utf8');
   assert.match(workflow, /RAILWAY_PROJECT_ID: 872e7201-35f6-4fcc-bffd-31b593765e50/);
   assert.match(workflow, /RAILWAY_ENVIRONMENT_ID: 476b9148-f6db-4628-b2c2-46582624009b/);
   const deployJob = workflow.split('\n  deploy:\n')[1];
   assert.ok(deployJob, 'deploy job must exist');
-  const deploymentLists = deployJob.split('\n').filter(line => line.includes('railway deployment list'));
-  assert.ok(deploymentLists.length >= 2, 'expected initial and polling deployment list commands');
-  for (const line of deploymentLists) {
-    assert.match(line, /--project "\$RAILWAY_PROJECT_ID"/);
-    assert.match(line, /--environment "\$RAILWAY_ENVIRONMENT_ID"/);
-  }
-  const sourceConnects = deployJob.split('\n').filter(line => line.includes('railway service source connect'));
-  assert.equal(sourceConnects.length, 1);
-  assert.match(sourceConnects[0], /--project "\$RAILWAY_PROJECT_ID"/);
-  assert.match(sourceConnects[0], /--environment "\$RAILWAY_ENVIRONMENT_ID"/);
+  assert.match(deployJob, /actions\/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/);
+  assert.match(deployJob, /python3 \.github\/scripts\/railway_test_deploy\.py/);
+  assert.doesNotMatch(deployJob, /railway (deployment|service)/);
+  assert.doesNotMatch(deployJob, /Install pinned Railway CLI/);
+  assert.ok(deployJob.indexOf('actions/checkout') < deployJob.indexOf('railway_test_deploy.py'));
   assert.match(
     workflow,
     /  railway-preflight:\n    if: "contains\(github\.event\.head_commit\.message, 'Railway-Preflight: only'\)"/,
@@ -44,6 +39,8 @@ test('Deploy Test Railway CLI commands use live-confirmed Test project and envir
     workflow,
     /  build-publish:\n    if: "!contains\(github\.event\.head_commit\.message, 'Railway-Preflight: only'\)"/,
   );
+  assert.match(workflow, /  deploy:\n    needs: build-publish\n    environment: test/);
+  assert.match(workflow, /python3 -m unittest discover -s \.github\/scripts -p 'test_\*\.py'/);
 });
 
 test('branch, destination and issue must agree', () => {
