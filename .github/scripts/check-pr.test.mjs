@@ -285,6 +285,53 @@ test('entry point validates a production promotion manifest from the pinned docs
   }
 });
 
+test('entry point rejects production promotions when manifest fetch or manifest content fails', async () => {
+  const eventPr = {
+    ...pr,
+    head: {...pr.head, ref: 'test'},
+    base: {ref: 'main'},
+    body: fullBody(pr.html_url + '#issuecomment-1234', '\nRelease: v0.1.0\nManifest: ' + manifestUrl),
+  };
+  const ownerReview = {
+    ...review,
+    body: [
+      'Reviewer: Owner',
+      'Revision: ' + head,
+      'Verdict: Ready',
+      'Release: v0.1.0',
+      'Manifest: ' + manifestUrl,
+      'Candidate: ' + head
+    ].join('\n')
+  };
+  const manifestRoute = 'https://api.github.com/repos/Gym-One-Fitness/gym-one-fitness-docs/contents/releases/v0.1.0.json?ref=' + head;
+  const baseRoutes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(ownerReview),
+  };
+  const manifest = value => jsonResponse(JSON.stringify(value));
+  const cases = [
+    ['HTTP failure', errorResponse(403), /Manifest read failed: 403/],
+    ['malformed JSON', jsonResponse('{ not json'), /JSON|property name/i],
+    ['wrong release', manifest({ release: 'v0.1.1', destination: 'main', frozen: { api: head } }), /Manifest release/],
+    ['wrong destination', manifest({ release: 'v0.1.0', destination: 'test', frozen: { api: head } }), /Manifest destination/],
+    ['candidate not frozen', manifest({ release: 'v0.1.0', destination: 'main', frozen: { api: 'b'.repeat(40) } }), /PR head must be a frozen revision/]
+  ];
+  for (const [name, response, pattern] of cases) {
+    const { dir, env } = fixtureEnv(eventPr);
+    try {
+      await assert.rejects(
+        () => run({ env, fetchImpl: routeFetch({ ...baseRoutes, [manifestRoute]: response }), log: () => {} }),
+        pattern,
+        name
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('entry point accepts a manifest-free test promotion without fetching a manifest', async () => {
   const eventPr = {
     ...pr,
