@@ -81,15 +81,17 @@ class RailwayDeployTests(unittest.TestCase):
         self.assertEqual(client.calls[-1][2], {"id": "dep-1"})
 
     def test_deploy_service_rejects_terminal_failure_and_bad_metadata(self):
-        client = FakeClient([
-            {"serviceInstanceUpdate": True},
-            {"serviceInstanceDeployV2": "dep-1"},
-            {"deployment": {"id": "dep-1", "status": "CRASHED", "meta": None}},
-        ])
-        with self.assertRaisesRegex(MODULE.DeployError, "ended with CRASHED"):
-            MODULE.deploy_service(
-                client, "api", "service-1", "api", REGISTRY, REPOSITORY, REVISION, sleep=lambda _: None
-            )
+        for terminal_status in ("FAILED", "CRASHED", "REMOVED", "SKIPPED"):
+            with self.subTest(status=terminal_status):
+                client = FakeClient([
+                    {"serviceInstanceUpdate": True},
+                    {"serviceInstanceDeployV2": "dep-1"},
+                    {"deployment": {"id": "dep-1", "status": terminal_status, "meta": None}},
+                ])
+                with self.assertRaisesRegex(MODULE.DeployError, f"ended with {terminal_status}"):
+                    MODULE.deploy_service(
+                        client, "api", "service-1", "api", REGISTRY, REPOSITORY, REVISION, sleep=lambda _: None
+                    )
         bad_image_client = FakeClient([
             {"serviceInstanceUpdate": True},
             {"serviceInstanceDeployV2": "dep-1"},
@@ -138,9 +140,18 @@ class RailwayDeployTests(unittest.TestCase):
 
     def test_readiness_retries_and_fails_after_limit(self):
         sleeps = []
-        with patch.object(MODULE.urllib.request, "urlopen", side_effect=[MODULE.urllib.error.URLError("no"), Response()]):
+        with patch.object(
+            MODULE.urllib.request,
+            "urlopen",
+            side_effect=[MODULE.urllib.error.URLError("no"), Response(b"Unhealthy\n"), Response()],
+        ):
             MODULE.wait_for_readiness(("https://api/ready",), sleep=sleeps.append)
-        self.assertEqual(sleeps, [5])
+        self.assertEqual(sleeps, [5, 5])
+        sleeps = []
+        with patch.object(MODULE.urllib.request, "urlopen", return_value=Response(b"Unhealthy\n")):
+            with self.assertRaisesRegex(MODULE.DeployError, "Readiness check failed"):
+                MODULE.wait_for_readiness(("https://api/ready",), sleep=sleeps.append)
+        self.assertEqual(len(sleeps), 29)
         sleeps = []
         with patch.object(MODULE.urllib.request, "urlopen", side_effect=MODULE.urllib.error.URLError("no")):
             with self.assertRaisesRegex(MODULE.DeployError, "Readiness check failed"):
